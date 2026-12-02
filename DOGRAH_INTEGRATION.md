@@ -1,13 +1,13 @@
 # Dograh integration
 
-Version 0.1 | 2026-12-01 | Design specification, not deployed
+Version 0.2 | 2026-12-03 | Design specification, not deployed
 
-Read alongside PRD v0.2, ARCHITECTURE.md, DATABASE_SCHEMA.md and VOICE_AGENT_PROMPTS.md. This document supersedes older assumptions that Dograh is needed only after prospect conversion or that scripted speech is the final demo experience.
+Read alongside the PRD, ARCHITECTURE.md, DATABASE_SCHEMA.md and VOICE_AGENT_PROMPTS.md.
 
 ## 1. Architecture
 
-- Lovable / React: agency admin, personalized demo page, client portal.
-- Supabase or Lovable Cloud: authentication, PostgreSQL, short server-side API requests, webhook receiver.
+- React / TypeScript / Tailwind: agency admin, personalized demo page, client portal.
+- Supabase: authentication, PostgreSQL, short server-side API requests, webhook receiver.
 - Dograh Cloud: hosted workflow execution and audio transport; no separate VM initially.
 - Dograh REST API or TypeScript SDK: workflow management.
 - Dograh headless voice widget: actual browser conversations.
@@ -77,28 +77,28 @@ Documented voice methods: `start()`, `end()`, `onStatusChange(cb)`, `onCallConne
 
 Expose idle, connecting, connected, ended, failed states. Show microphone and AI/data-processing disclosures before a call. Do not promise live transcription, listening/speaking indicators or audio visualizer data unless the voice SDK actually exposes them. Retrieve authorized completed-call information through the backend instead.
 
-Browser context and lifecycle events are untrusted. Use them for display only, not tenant identity, authorization, booking status or billing. Do not include secrets or personal data in widget context.
+Browser context and lifecycle events are untrusted. Use them for display only, not tenant identity, authorization, booking status or billing. Exclude browser-observed data from production analytics. Do not include secrets or personal data in widget context.
 
 ## 6. Demo budget protection — release blocker
 
-Suggested defaults: 120 seconds per session; two sessions per link; seven-day expiry; one concurrent demo; global INR 500 total project ceiling. Existing database default is 180 seconds; align with a reviewed migration or explicit 120-second value per published link.
+Required limits: 120 seconds per call, two sessions per link, seven-day expiry and one concurrent demo call project-wide. The total initial project ceiling is ₹500, including all providers, minimum purchases, taxes and currency conversion. Live activation stays disabled until provider eligibility, integration and spending controls are verified and activation is explicitly authorized.
 
 Current widget docs mention token usage limits and allowed domains. They do not establish for us that expiry, per-link quotas, revocation, concurrency or total monetary caps are enforceable. Verify all of these on the actual service before public publishing. Domain restriction and a JavaScript timer alone do not prevent direct token reuse or multiple simultaneous sessions.
 
 - Enforce atomic reservation of maximum session cost and slot before paid calls. Include all providers, outstanding reservations and uncertain usage.
 - Require a provider-enforced bounded authorization mechanism (or equivalent verified upstream token quota and duration controls). Expiry/revocation must block direct token reuse, not just hide the webpage.
 - Verify provider termination, meter accuracy, exhaustion behavior and whether credits can go negative or trigger auto-recharge. Disable auto-recharge.
-- If a static embed token cannot satisfy these requirements, do not distribute live public links. Retain private, controlled tests or the labelled simulation.
+- If a static embed token cannot satisfy these requirements, keep live activation disabled. Use the labeled simulator in development and QA.
 
 No real customer data, real calendar writes, contact capture, SMS, email or telephone actions in demos. Never switch silently to billable mode.
 
 ## 7. Prospect conversion and client reporting
 
-Convert the business status without automatically activating services. Reuse the approved profile; create a separate production workflow and separate credentials/tool permissions. Demo agent and its data remain separate. Production requires authorization, data-processing review, verified provider suitability, appropriate disclosures and fallback routing. Telephone and booking integrations are separate tasks, not part of first browser demo.
+Track prospect pipeline status and client status separately. An authorized conversion moves the prospect to converted and the client to pilot without activating live services. Reuse the approved profile; create a separate production workflow and separate credentials/tool permissions. Demo agent and its data remain separate. Production requires authorization, data-processing review, verified provider suitability, appropriate disclosures and fallback routing. Telephone and booking integrations are separate tasks, not part of first browser demo.
 
 For completed runs, configure Dograh's post-call webhook with supported authentication. Map run identity to the trusted provider account and workflow mapping. Verify it server-side, deduplicate by event identity/run, reject mismatched tenant/environment, and reconcile missed events through the run API. Never trust a tenant ID sent in browser context. Store minimal metadata in existing `sessions`, `call_analyses`, `usage_events` and `webhook_events` tables. Treat recording/transcript URLs as sensitive; no public URLs or retention by default. Require appropriate disclosure and permission before collecting real customer information.
 
-Portal metrics: verified answered calls, duration, confirmed leads, completed bookings, outcomes and follow-up needs. Exclude demo calls from production metrics. AI summaries are not proof of bookings or revenue. Label synthetic examples and reconcile real bookings against source records.
+Portal metrics use provider-verified production sessions and their authorized related records. Exclude demo, synthetic and browser-observed activity. Booking metrics are deferred until verified booking records exist. AI summaries are not proof of bookings or revenue. Label synthetic examples and reconcile real bookings against source records.
 
 ## 8. Implementation order and acceptance
 
