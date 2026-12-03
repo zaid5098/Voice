@@ -1,13 +1,13 @@
 # Voice AI Agency — Database Schema & Security
 
-**Version:** 0.1 | **Date:** 2026-12-01 | **Status:** proposed implementation, not deployed  
+**Version:** 0.2 | **Date:** 2026-12-03 | **Status:** proposed implementation, not deployed
 **Companions:** Voice_AI_Agency_PRD_v0.2.md, VOICE_AGENT_PROMPTS.md, ARCHITECTURE.md
 
 ## 1. Scope and decisions
 
-Use PostgreSQL through a managed backend (Supabase or a compatible Lovable backend). The M0 prototype uses fictional local fixtures and requires no database account. Introduce this schema only when persistence is needed. The ₹0 development target and ₹200–₹500 total initial spending ceiling remain unchanged. No paid service, real phone call, external AI call, recording, SMS or calendar connection is enabled by this migration.
+Use Supabase PostgreSQL and Auth. The M0 prototype uses fictional local fixtures and requires no database account. Introduce this schema only when persistence is needed. The ₹0 development target and ₹500 maximum initial outlay remain unchanged. No paid service, real phone call, external AI call, recording, SMS or calendar connection is enabled by this migration.
 
-The agency operates one application for multiple businesses. A prospect can open a limited public demo; a paying client's authorized members see only their own production data; the agency administrator manages configuration. Demo/pilot/production activity must not be conflated. Provider selection remains open. Any live commercial use requires provider eligibility, authorized adult involvement where required, privacy and consent review, and verified cost limits.
+The agency operates one application for multiple businesses. A prospect can open a limited public demo; a client's authorized members see only their own provider-verified production sessions and authorized related records; the agency administrator manages configuration. Demo/pilot/production activity must not be conflated. Dograh Cloud is selected for live voice integration. Prefer an eligible native Live API, with modular STT–LLM–TTS as an alternative. Simulations are limited to development and QA. Any live commercial use requires provider eligibility, authorized adult involvement where required, privacy and consent review, and verified cost limits.
 
 ### Naming alignment with prior files
 
@@ -49,6 +49,8 @@ erDiagram
 
 ## 3. Migration 001 — schema
 
+`prospect_status` tracks acquisition and `client_status` tracks the service relationship. An authorized conversion updates both atomically to `converted` and `pilot`. Client status is independent of live activation. Membership and client status govern portal access.
+
 Run only in a fresh development project or adapt through a reviewed migration if tables already exist. Use a privileged migration connection, not a browser client. The following SQL targets Supabase PostgreSQL (`auth.users`, `auth.uid()` and standard roles). Execute sections 3–5 in one transaction as one migration. Keep the application disabled until tests in section 8 pass. This is a proposed migration; no live database execution or provider integration was performed.
 
 ```sql
@@ -69,8 +71,10 @@ CREATE TABLE public.businesses (
   website text,
   industry text,
   timezone text NOT NULL DEFAULT 'America/Chicago',
-  status text NOT NULL DEFAULT 'prospect'
-    CHECK (status IN ('prospect','pilot','active','paused','closed')),
+  prospect_status text NOT NULL DEFAULT 'draft'
+    CHECK (prospect_status IN ('draft','reviewed','demo_ready','shared','interested','converted','archived')),
+  client_status text NOT NULL DEFAULT 'none'
+    CHECK (client_status IN ('none','pilot','active','paused','closed')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -128,12 +132,12 @@ CREATE TABLE public.demo_links (
   slug_hash text NOT NULL UNIQUE CHECK (slug_hash ~ '^[0-9a-f]{64}$'),
   expires_at timestamptz NOT NULL,
   revoked_at timestamptz,
-  max_sessions integer NOT NULL DEFAULT 2 CHECK (max_sessions BETWEEN 1 AND 100),
-  max_session_seconds integer NOT NULL DEFAULT 180 CHECK (max_session_seconds BETWEEN 15 AND 600),
+  max_sessions integer NOT NULL DEFAULT 2 CHECK (max_sessions BETWEEN 1 AND 2),
+  max_session_seconds integer NOT NULL DEFAULT 120 CHECK (max_session_seconds BETWEEN 15 AND 120),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (business_id,id,agent_id), UNIQUE (business_id,id),
   FOREIGN KEY (business_id,agent_id,environment) REFERENCES public.agents(business_id,id,environment),
-  CHECK (expires_at > created_at)
+  CHECK (expires_at > created_at AND expires_at <= created_at + interval '168 hours')
 );
 
 CREATE TABLE public.demo_snapshots (
@@ -172,6 +176,10 @@ CREATE TABLE public.sessions (
   FOREIGN KEY (business_id,demo_link_id,agent_id) REFERENCES public.demo_links(business_id,id,agent_id),
   CHECK ((environment='demo' AND demo_link_id IS NOT NULL AND channel='browser') OR
          (environment='production' AND demo_link_id IS NULL AND data_source <> 'synthetic')),
+  CHECK (data_source <> 'provider_verified' OR
+         (provider <> 'scripted'
+          AND provider_account_ref IS NOT NULL AND btrim(provider_account_ref) <> ''
+          AND provider_run_id IS NOT NULL AND btrim(provider_run_id) <> '')),
   CHECK (environment <> 'demo' OR outcome NOT IN ('lead','booked','transferred')),
   CHECK (environment <> 'production' OR outcome NOT IN ('simulated_lead','simulated_booking')),
   CHECK (connected_at IS NULL OR connected_at >= started_at),
@@ -267,7 +275,7 @@ CREATE TABLE public.audit_events (
 
 Clients and anonymous users cannot write directly to any table. All mutations go through authenticated server endpoints with narrowly defined operations. The service role bypasses RLS: every endpoint must independently verify authorization and constrain queries by a server-resolved tenant. Never expose a service-role key in frontend code. Do not create agency roles from editable user metadata or public sign-up. Bootstrap the first admin through a reviewed privileged migration or database console using the verified Auth UUID; do not ship a default administrator.
 
-Client visibility is restricted to tenant identity, production session metadata, leads, and approved/corrected analysis. Internal provider references remain excluded through column-level grants. Client-side reads of raw tables are optional; prefer dedicated server endpoints when practical. The following helper functions avoid recursive membership RLS and use a locked search path.
+Client visibility is restricted to tenant identity, provider-verified production sessions and their authorized leads and approved or corrected analyses. Service-role endpoints must apply the same source filter, including joins for leads and summaries. Internal provider references remain excluded through column-level grants. Client-side reads of raw tables are optional; prefer dedicated server endpoints when practical. The following helper functions avoid recursive membership RLS and use a locked search path.
 
 ```sql
 CREATE FUNCTION app_private.is_agency_admin() RETURNS boolean
@@ -280,7 +288,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT EXISTS (SELECT 1 FROM public.business_members m
     JOIN public.businesses b ON b.id=m.business_id
     WHERE m.business_id=target AND m.user_id=auth.uid()
-      AND b.status IN ('pilot','active','paused'));
+      AND b.client_status IN ('pilot','active','paused'));
 $$;
 REVOKE ALL ON FUNCTION app_private.is_agency_admin() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION app_private.is_business_member(uuid) FROM PUBLIC, anon, authenticated;
@@ -301,7 +309,7 @@ BEGIN
   END LOOP;
 END $$;
 
-GRANT SELECT (id,name,website,industry,timezone,status) ON public.businesses TO authenticated;
+GRANT SELECT (id,name,website,industry,timezone,client_status) ON public.businesses TO authenticated;
 GRANT SELECT (business_id,user_id,role) ON public.business_members TO authenticated;
 GRANT SELECT (id,business_id,environment,channel,data_source,status,outcome,
   started_at,connected_at,ended_at,duration_seconds) ON public.sessions TO authenticated;
@@ -315,12 +323,23 @@ CREATE POLICY business_read ON public.businesses FOR SELECT TO authenticated
 CREATE POLICY membership_read ON public.business_members FOR SELECT TO authenticated
   USING (user_id=auth.uid() AND app_private.is_business_member(business_id));
 CREATE POLICY production_session_read ON public.sessions FOR SELECT TO authenticated
-  USING (environment='production' AND app_private.is_business_member(business_id));
+  USING (environment='production' AND data_source='provider_verified'
+    AND app_private.is_business_member(business_id));
 CREATE POLICY production_lead_read ON public.leads FOR SELECT TO authenticated
-  USING (environment='production' AND app_private.is_business_member(business_id));
+  USING (environment='production' AND app_private.is_business_member(business_id)
+    AND EXISTS (
+      SELECT 1 FROM public.sessions s
+      WHERE s.id = leads.session_id AND s.business_id = leads.business_id
+        AND s.environment='production' AND s.data_source='provider_verified'
+    ));
 CREATE POLICY approved_analysis_read ON public.call_analyses FOR SELECT TO authenticated
   USING (environment='production' AND review_status IN ('approved','corrected')
-    AND app_private.is_business_member(business_id));
+    AND app_private.is_business_member(business_id)
+    AND EXISTS (
+      SELECT 1 FROM public.sessions s
+      WHERE s.id = call_analyses.session_id AND s.business_id = call_analyses.business_id
+        AND s.environment='production' AND s.data_source='provider_verified'
+    ));
 ```
 
 No anonymous table access, no public write policies and no direct client read permission for internal agent prompts, demo hashes, provider identifiers, usage cost or webhooks. All other tables intentionally have no client policies. Agency admins use privileged backend routes, not broad browser grants. Keep the helper schema out of exposed PostgREST schemas. Test with actual anon and authenticated tokens, not just the database owner.
@@ -367,6 +386,7 @@ These are proposed internal API contracts, not existing Dograh endpoints. A mana
 | save-profile | Agency admin | Create new revision; validate and review public facts |
 | publish-demo | Agency admin | Demo agent only; reviewed profile; generate opaque random slug; insert link + snapshot in one transaction |
 | resolve-demo | Public | Hash slug; check expiry/revocation and active agent; return approved projection only |
+| convert-prospect | Agency admin | Atomically set prospect to converted and client to pilot; leave live activation disabled |
 | revoke-demo | Agency admin | Set revoked_at; stop future access; revoke any independently usable provider token |
 | record-demo-event | Optional public, limited | Disabled initially; if enabled, minimal disclosed telemetry, validated and rate limited; mark browser_observed |
 | portal-metrics | Authenticated member | Resolve business membership; production-only verified metrics |
@@ -378,7 +398,7 @@ These are proposed internal API contracts, not existing Dograh endpoints. A mana
 
 Generate at least 128 bits of random entropy using a cryptographically secure server-side generator. Return the raw slug to the admin when created, store only its SHA-256 hexadecimal hash in `demo_links.slug_hash`; avoid placing names, emails or phone numbers in the slug. If the raw slug is lost, issue a new link. A slug is not authentication for the client portal. Publishing must atomically insert the link and reviewed public snapshot, after confirming the agent belongs to the business and is in demo mode. Use server-derived dates and default to seven days of availability.
 
-The resolver hashes the supplied slug using the same encoding and parameterizes the lookup. The lookup joins demo_links, demo_snapshots, agents and businesses and requires an unrevoked, unexpired link, active demo agent and business not closed/paused. Return a generic unavailable response for invalid/expired/revoked links, no internal identifiers or source/config data. Explicitly project the following shape, and validate nested fields before publishing:
+The resolver hashes the supplied slug using the same encoding and parameterizes the lookup. The lookup joins demo_links, demo_snapshots, agents and businesses and requires an unrevoked, unexpired link, active demo agent and prospect outside archived status and client outside paused or closed status. Return a generic unavailable response for invalid/expired/revoked links, no internal identifiers or source/config data. Explicitly project the following shape, and validate nested fields before publishing:
 
 ```json
 {
@@ -389,7 +409,7 @@ The resolver hashes the supplied slug using the same encoding and parameterizes 
   "business_hours": {"mon_fri":"09:00–17:00"},
   "faq": [{"question":"Do you detail SUVs?","answer":"Yes; final price requires staff confirmation."}],
   "demo_slots": ["Tuesday at 10 AM (simulated)"],
-  "max_session_seconds": 180,
+  "max_session_seconds": 120,
   "disclosure": "Independent demo; no real booking or contact submission."
 }
 ```
@@ -398,9 +418,9 @@ Use HTTPS, no-store cache policy and no third-party tracking by default; avoid l
 
 ### Live voice and budget gates (deferred)
 
-The base migration does not implement paid session authorization or billing. Do not connect a billable adapter until a separate reviewed migration and backend transaction implement all of these:
+The base migration does not implement paid session authorization or billing. Live activation stays disabled until provider eligibility, integration and spending controls are verified and activation is explicitly authorized. Enforce the 120-second maximum, two sessions per link, seven-day expiry and one concurrent demo call project-wide; keep total initial outlay at or below ₹500. Do not connect a billable adapter until a separate reviewed migration and backend transaction implement all of these:
 
-- Reserve a worst-case session cost and a session slot atomically under a locked budget/link row, in one currency or with an explicit recorded conversion. Count reservations as well as active calls. Reject expired/revoked links, missing budget, stale meter data, overspend or excess concurrency.
+- Reserve a worst-case session cost and a session slot atomically under locks covering the project-wide budget/concurrency and the link quota, in one currency or with an explicit recorded conversion. Count reservations as well as active calls. Reject expired/revoked links, missing budget, stale meter data, overspend or excess concurrency.
 - Mint only provider-supported short-lived, scoped session authorization after reservation succeeds. Never expose long-lived provider keys. Verify the upstream provider enforces duration and can terminate/revoke a session. A public widget that permits bypassing the cap is not acceptable for live public demos.
 - Use a reservation state machine (reserved, active, finalized, released), unique idempotency keys and conservative reconciliation of crashes and uncertain usage. Release unused reservation only after verified termination or confirmed non-start. Disable new sessions when costs or limits cannot be verified.
 - Keep demo calls separate from production tools; enforce mode and tool permissions on the server. No genuine booking, contact capture, outbound message or CRM write from a demo, regardless of the model's response.
@@ -418,7 +438,7 @@ For M0 use fictional fixtures, prominently labeled sample data. For M1 count onl
 | Demo starts | Distinct non-synthetic demo session IDs, reported separately as observed |
 | Verified connected calls | Production, phone, provider_verified, connected_at present |
 | Connected minutes | Sum of verified connected seconds / 60; not necessarily billed minutes |
-| Qualified leads | Distinct persisted authorized lead rows with qualification=qualified |
+| Qualified leads | Distinct authorized lead rows on provider-verified production sessions with qualification=qualified |
 | Booking count | Deferred until real booking record exists |
 | After-hours calls | Verified connected calls compared with approved hours and tenant timezone; deferred until hours parser is implemented |
 | Failed sessions | Verified session status=failed; denominator and channel must be explicit |
@@ -449,12 +469,14 @@ Run in a disposable development project with fictional businesses A/B, an agency
 |---|---|
 | Anonymous SELECT/INSERT/UPDATE/DELETE on private tables | Denied |
 | Anonymous request to a valid demo resolver | Only allowlisted snapshot returned |
-| Expired or revoked link, inactive agent, paused business | Unavailable; no private fields |
+| Expired or revoked link, inactive agent, archived prospect, paused or closed client | Unavailable; no private fields |
 | Client A requests Client B rows or guesses IDs | No data, mutation denied |
 | Authenticated user without membership | No tenant rows |
 | Client reads agent prompt, provider references, cost or demo hash | Denied by grants / RLS |
 | Client directly changes memberships or promotes self | Denied |
 | Client reads own demo sessions in production portal | No rows |
+| Client requests browser-observed production sessions, linked leads or reviewed summaries | Direct reads and service-role portal endpoints exclude them; production aggregates exclude them |
+| Prospect conversion | Both statuses change atomically; no workflow or live activation |
 | Client views an unreviewed/rejected analysis | No rows |
 | Admin endpoint receives non-admin JWT | Denied before service-role database access |
 | Cross-tenant agent/profile, link/session or lead/session insert | Foreign key rejects |
@@ -463,7 +485,7 @@ Run in a disposable development project with fictional businesses A/B, an agency
 | Update existing public snapshot | Trigger rejects |
 | Invalid business timezone | Trigger rejects |
 | Duplicate provider run or webhook event | Unique constraint rejects; handler deduplicates |
-| Two simultaneous billable session starts near cap (future) | At most authorized reservations succeed |
+| Two simultaneous billable demo starts across different links (future) | At most one project-wide reservation succeeds |
 | Copied or expired provider credentials (future) | Provider refuses unauthorized sessions |
 | Failed calendar tool (future) | No confirmed booking or confirmation message |
 
@@ -480,11 +502,11 @@ Also test backup and restore, revoked membership, data deletion, reporting dates
 
 ## 10. Instructions for the AI coding tool
 
-1. Read PRD v0.2, VOICE_AGENT_PROMPTS.md and ARCHITECTURE.md first. Use this file as the authoritative initial physical schema where naming differs. Do not create duplicate tables from older logical examples.
+1. Read the PRD, VOICE_AGENT_PROMPTS.md and ARCHITECTURE.md first. Use this file as the authoritative initial physical schema where naming differs. Do not create duplicate tables from older logical examples.
 2. Build M0 with fictional fixtures, typed interfaces and a repository adapter. Do not require a live database or external AI account to render the prototype.
-3. For M1, apply the reviewed migration to an eligible development backend, generate types, implement narrow privileged endpoints and test RLS before publishing. Do not expose raw table access to public demos.
+3. Under the assigned database prompt, validate the reviewed migration and RLS in a disposable local Supabase environment, generate types and implement narrow privileged endpoints. Do not expose raw table access to public demos.
 4. If existing tables are detected, stop and produce a migration diff; do not drop data or disable RLS to fix errors. Do not auto-enable billing or external integrations.
 5. For the portal, show actual authorized data only; synthetic preview belongs to a separate clearly labeled screen. Use an empty state when there are no verified calls. Add feature flags for all deferred capabilities; disabled by default.
 6. Report migrations executed, tests run, failures and outstanding gates. This document is a blueprint, not proof of deployment or compliance.
 
-**Next document:** `LOVABLE_BUILD_PROMPTS.md` — phased implementation prompts starting with a functional zero-cost scripted browser demo, then secure persistence and dashboards.
+Follow `CODEX_BUILD_PROMPTS.md` for the implementation sequence.

@@ -1,8 +1,8 @@
 # Voice AI Agency — Decision Log
 
-Version 0.1 | 2026-12-01 | Planning baseline
+Version 0.2 | 2026-12-03 | Planning baseline
 
-**Status:** No application deployment, provider purchase, live voice call or database migration has been verified in this project. Documentation is not evidence of a working integration.
+**Status:** Prompts 1–7 are ready for private QA. Live provider integration and production release gates remain open.
 
 ## 1. Active decisions
 
@@ -11,23 +11,25 @@ Status key: **Agreed** = project requirement; **Preferred** = candidate, not app
 | ID | Status | Decision | Reason / constraint |
 |---|---|---|---|
 | D01 | Agreed | Managed voice receptionist agency for US businesses; first 1–2 limited pilots | Avoid full public SaaS scope |
-| D02 | Agreed | ₹0 development target; ₹500 maximum initial total investment (₹200–₹500 preferred range) | Include credits, taxes, FX and all services; no automatic purchases or upgrades |
-| D03 | Agreed | Personalized, genuine browser voice demos before prospect conversion | Main acquisition method; simulation is QA only, visibly labeled |
-| D04 | Preferred | Lovable / React / TypeScript / Tailwind | Branded admin, demo pages and client portal |
-| D05 | Open | One managed PostgreSQL/auth backend: Supabase or Lovable Cloud | Avoid duplicate backends; verify free allowances |
-| D06 | Preferred | Dograh Cloud API/SDK + headless widget | Hosted audio execution and agent management without own VM; access and budget gates pending |
+| D02 | Agreed | ₹0 development target; ₹500 maximum initial total investment | Include credits, taxes, FX and all services; no automatic purchases or upgrades |
+| D03 | Agreed | Personalized, genuine browser voice demos before prospect conversion | Main acquisition method; simulations are visibly labeled and limited to development and QA |
+| D04 | Agreed | React / TypeScript / Tailwind | Branded admin, demo pages and client portal |
+| D05 | Agreed | Supabase PostgreSQL/Auth and short server-side functions | One managed backend; verify free allowances |
+| D06 | Agreed | Dograh Cloud API/SDK + official headless widget | Hosted audio execution and agent management without own VM; access and budget gates pending |
 | D07 | Preferred | Native speech-to-speech Live architecture | Fewer model components; compare measured total cost and quality |
 | D08 | Open | Eligible native provider/model | Gemini Live is a technical candidate only; age, intended audience and data terms are blockers, not bypassable |
 | D09 | Open | Modular STT + LLM + TTS fallback | Select only if compatible, eligible and justified by measured cost/quality |
 | D10 | Agreed | No OpenAI Realtime API; no dedicated VM initially | User preference and low budget |
 | D11 | Agreed | Create/manage workflows via backend API; manual setup/widget attachment acceptable initially | Avoid building a visual workflow editor; automation must use documented endpoints |
 | D12 | Agreed | Separate demo and production agents, trusted tenant mapping | Demo cannot execute real bookings, messages, calls or contact capture |
-| D13 | Agreed | Conversion changes status, not paid-service activation | Production requires explicit authorization and release checks |
-| D14 | Agreed | Private client portal: call details, leads, summaries and verified analytics | Recurring service transparency; exclude demo calls |
+| D13 | Agreed | Prospect pipeline status and client status are separate; conversion updates them without activating live services | Production requires explicit authorization and release checks |
+| D14 | Agreed | Private client portal: provider-verified production calls, authorized leads and reviewed summaries | Exclude demo, synthetic and browser-observed data from production analytics |
 | D15 | Agreed | Backend credentials, tenant RLS, verified webhooks, minimal data retention | Security and privacy baseline |
 | D16 | Open | First niche, pilot fee, recurring pricing | Clearview Auto Detailing is a fictional test fixture; actual market not selected |
 | D17 | Deferred | Telephony, real booking, SMS, automatic billing, self-hosting | Add only after authorized browser validation and cost review |
-| D18 | Agreed | Crisp, task-centric sequential coding prompts | No business narrative or repeated planning in implementation instructions |
+| D18 | Agreed | Sequential Codex implementation prompts | Scope each task to the assigned phase |
+| D19 | Agreed | 120 seconds per call, 2 sessions per link, 7-day expiry and 1 concurrent demo call project-wide | Verify upstream enforcement before live activation |
+| D20 | Agreed | Clearview Auto Detailing is the canonical test business | Simulations and fictional fixtures are limited to development and QA |
 
 ## 2. Changes and superseded decisions
 
@@ -41,7 +43,7 @@ Status key: **Agreed** = project requirement; **Preferred** = candidate, not app
 | C06 | Widget treated as full agent builder | Widget runs published agents; API/SDK manages workflows; no standalone builder widget assumed |
 | C07 | Dashboard URL used as API base | Integration notes identify `https://api.dograh.com`; verify actual API version/auth before use |
 | C08 | Widget limits described as absent | Later docs mention usage limits; effective expiry, termination, revocation and monetary caps remain unverified |
-| C09 | 180-second local demo timeout | Suggested live default 120 seconds, 2 calls/link, 7-day expiry, 1 concurrent demo; schema/prompt alignment required |
+| C09 | 180-second local demo timeout | Required limits recorded in D19 |
 | C10 | ₹0 or nominal-cost live commercial service assumed possible | Free development target only; real calls and managed model services can incur charges; no guarantee of free pilots |
 
 ## 3. Cost assumptions — recheck before any purchase
@@ -58,35 +60,42 @@ Prior documentation recorded Dograh Cloud PAYG at $0.01/platform minute, credit 
 
 | ID | Required evidence | Status |
 |---|---|---|
-| V01 | Eligible provider and commercial/audience/data-use terms; adult involvement where required; no bypass of age restrictions | Open |
-| V02 | Dograh Cloud API access, supported native model, actual pricing and minimum combined checkout within ₹500 | Open |
-| V03 | Widget attachment, supported origin and agent switching; automated token provisioning optional | Open |
-| V04 | Provider-enforced duration, quota, expiry/revocation, direct token reuse protection and hard global spending ceiling; no auto-recharge | Blocking public live demos |
-| V05 | Actual two-tenant RLS, backend authorization and immutable demo snapshots | Untested |
-| V06 | Authentic post-call browser webhook, replay/deduplication, trusted run mapping and reconciliation | Untested |
+| V01 | Eligible provider and commercial/audience/data-use terms | Open. The Gemini Developer API requires eligible adult account holders. Provider and audience eligibility need review before activation. |
+| V02 | Dograh Cloud API access, supported native model, actual pricing and minimum combined checkout within ₹500 | Open. The mock rate is test data. Minimum checkout and all-in charges remain unverified. |
+| V03 | Widget attachment, supported origin and agent switching; automated token provisioning optional | Headless contract reviewed. Cloud serving, origin and mixed-agent switching remain unverified. |
+| V04 | Provider-enforced duration, quota, concurrency, expiry/revocation, direct token reuse protection and hard global spending ceiling; no auto-recharge | Blocking. Published source shows duration configuration, token expiry, atomic per-token quota and deactivation. Cloud enforcement and binding every call start to our reservation remain unverified. |
+| V05 | Actual two-tenant RLS, backend authorization and immutable demo snapshots | Local migration tests cover member isolation, admin RPCs and immutable snapshots. Production verification remains open. |
+| V06 | Authentic post-call browser webhook, replay/deduplication, trusted run mapping and reconciliation | Mock receiver and database replay checks passed. Cloud delivery and reconciliation remain unverified. |
 | V07 | Real voice quality, latency, interruptions, disconnect handling and measured consumption | Untested |
 | V08 | Authorized production pilot, consent/privacy, fallback routing, support scope, reliable business tools | Blocking production |
 
-If a live gate fails, keep live mode disabled. Use a clearly labeled fictional development fixture, not a misleading simulated sales demo. Do not collect real customer information before production gates pass.
+Live activation stays disabled until eligibility, integration and spending controls are verified and activation is explicitly authorized. Use a clearly labeled fictional development fixture, not a misleading simulated sales demo. Do not collect real customer information before production gates pass.
 
 ## 5. File precedence and next implementation task
 
-Latest explicit user decisions > PROJECT_CONTEXT.md and this decision log > DOGRAH_INTEGRATION.md for voice details > older PRD/architecture documents. DATABASE_SCHEMA.md and VOICE_AGENT_PROMPTS.md remain reference contracts subject to the corrections above. Flag conflicts; do not silently override requirements.
+Follow the latest explicit user decisions, then PROJECT_CONTEXT.md and this decision log. DOGRAH_INTEGRATION.md governs voice integration details. DATABASE_SCHEMA.md and VOICE_AGENT_PROMPTS.md remain reference contracts subject to the corrections above. Flag conflicts; do not silently override requirements.
 
 | File | State |
 |---|---|
-| PROJECT_CONTEXT.md | Current context v0.1 |
-| DOGRAH_INTEGRATION.md | Current integration design v0.1; untested |
-| Voice_AI_Agency_PRD_v0.2.md / ARCHITECTURE.md | Existing baseline; older simulation-first voice assumptions superseded |
-| DATABASE_SCHEMA.md / VOICE_AGENT_PROMPTS.md | Existing references; review provider mapping, live gates and timeout |
-| LOVABLE_BUILD_PROMPTS_v0.2.md | Superseded for implementation sequence; do not execute as final build plan |
-| LOVABLE_BUILD_PROMPTS_v0.3.md | Next deliverable: API-first, concise, gated live integration |
+| PROJECT_CONTEXT.md | Current project brief |
+| DOGRAH_INTEGRATION.md | Current integration design; untested |
+| Voice_AI_Agency_PRD_v0.2.md / ARCHITECTURE.md | Product requirements and engineering blueprint |
+| DATABASE_SCHEMA.md / VOICE_AGENT_PROMPTS.md | Proposed data model, access policies and canonical agent behavior |
+| AGENTS.md / CODEX_BUILD_PROMPTS.md | Repository instructions and phased implementation sequence |
 | COST_AND_PRICING.md / TESTING_CHECKLIST.md | Pending standalone documents |
 
-Next: write v0.3 prompts for app foundation, backend security, Dograh workflow adapter, headless demo integration, prospect conversion and verified reporting. Use mocks for development, and keep real live calls disabled until V01–V04 are resolved. No new provider commitment is made by this log.
+The local workspace includes workflow management, bounded QA demos, client reporting and deployment preparation. Live calls require V01–V04 and explicit authorization. Production also requires V05–V08.
 
 ## 6. Update convention
 
 Append date, decision ID, old/new direction, reason, evidence/reference, affected files and test status for each material change. Update PROJECT_CONTEXT.md when active decisions change. Do not mark a candidate as finalized or a gate as passed without evidence.
 
-Reference: existing PROJECT_CONTEXT.md, DOGRAH_INTEGRATION.md, PRD v0.2 and prior project discussion. Provider documentation links are collected in DOGRAH_INTEGRATION.md; no fresh provider verification or deployment performed for this log.
+2026-12-03 — D04–D06, D13–D14 and D19–D20 updated from the project owner’s decisions following Prompt 0. The project references and Codex prompts were reconciled. This was a documentation review; provider access, spending controls and database policies remain untested.
+
+2026-12-03 — Prompt 3 adds backend-managed workflow mappings and per-business voice personality. The default is warm, cheerful and professional. Drafts prefer native Live audio and support the modular alternative. Management writes run against a local mock. Cloud release gates remain open.
+
+2026-12-03 — Prompt 7, D14–D15 and V04–V06. The final audit found that a webhook run ID collision could promote a browser-observed session, including existing outcomes and linked records. Migration 007 rejects that transition and rolls back the event transaction. The regression test confirms the session and lead stay hidden. Workflow management now requires explicit transport selection. The frontend build rejects privileged Supabase key formats. Netlify configuration and the README prepare a static HTTPS deployment with microphone access disabled.
+
+All 30 automated tests passed. They exercised tenant RLS, conversion and reporting, agent mappings, public snapshot isolation, demo expiry and revocation, serialized mock reservations, budget exhaustion, webhook bearer authentication and replay handling. Lint, frontend type-check, both Deno function checks and a configured production build passed. A synthetic secret key failed the build as intended. Local Supabase migrations, password Auth, two-tenant PostgREST isolation, membership revocation and protected browser routes passed. The container health probe failed initially. Direct application checks passed with the probe ignored. Six fixture routes fit 360 and 390 px Chromium viewports. All five authenticated portal views loaded their empty results at 360 px without horizontal overflow.
+
+V01–V04 and V07–V08 still require owner and provider evidence. The ₹500 ledger and 120-second, two-session, seven-day and one-concurrent-call checks are local evidence only. V06 lacks Cloud delivery, guaranteed retries, gap monitoring and backfill beyond three pages of 100 runs. Collisions require trusted reconciliation. See the README recovery instructions. Free-tier account limits, hosted configuration and production RLS have not been verified. No paid call or public deployment was performed.

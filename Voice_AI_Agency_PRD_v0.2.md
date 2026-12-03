@@ -1,21 +1,21 @@
 # Voice AI Agency Platform — Product Requirements Document
 
-**Version:** 0.2 | **Date:** 1 December 2026 | **Status:** Free-tier-first planning baseline; integration not yet tested
+**Version:** 0.3 | **Date:** 3 December 2026 | **Status:** Free-tier-first planning baseline; integration not yet tested
 
 **Working project name:** Voice AI Agency Platform (brand name TBD)
 
 **Product owner:** Founder / agency operator  
 **Intended use:** Internal agency tooling, personalized prospect demonstrations, and a branded reporting portal for authorized paying business clients.
 
-> This is the single source of truth for planning and AI-assisted development. Requirements marked Proposed or Verify are not proven capabilities. Do not silently convert them into claims of a working integration. Build and test in phases. No real customer data, paid accounts or live telephone deployment is required for the initial mock prototype. Commercial accounts, contracts and billing must be handled by eligible parties, with parent/guardian involvement where required.
+> Read this PRD with PROJECT_CONTEXT.md and DECISION_LOG.md for current decisions and CODEX_BUILD_PROMPTS.md for implementation order. Requirements marked Proposed or Verify are not proven capabilities. Do not silently convert them into claims of a working integration. Build and test in phases. No real customer data, paid accounts or live telephone deployment is required for the initial mock prototype. Commercial accounts, contracts and billing must be handled by eligible parties, with parent/guardian involvement where required.
 
 ## 1. Executive summary
 
 Build a low-investment, managed AI receptionist agency serving US small businesses. The acquisition strategy is to offer a relevant, independently prepared voice demonstration tailored to each prospect's publicly available business information, shared via a unique browser link. Once an authorized business becomes a client, provide an inbound AI receptionist, lead capture, optional booking and ongoing maintenance, together with transparent reporting.
 
-Target ₹0 development spending and a total initial cash ceiling of ₹200–₹500, not a recurring monthly commitment. Validate with one or two limited browser-based pilots, offered free of charge or at a modest fee (pilot fee and duration to be agreed). Use Lovable and one managed PostgreSQL/auth backend (Lovable Cloud or independent Supabase), within verified free allowances. Begin with a browser-native or simulated voice experience, using an eligible model only where permitted. Evaluate Gemini Live for technical simplicity, but do not use it without satisfying its age, audience, data-use and service terms. Dograh Cloud is an optional later managed voice adapter, not an MVP dependency. No dedicated VM initially.
+Target ₹0 development spending and a maximum total initial outlay of ₹500. Validate with one or two limited browser-based pilots, offered free of charge or at a modest fee (pilot fee and duration to be agreed). Use React, TypeScript and Tailwind with Supabase. Use Dograh Cloud API/SDK and the official headless widget for genuine conversational prospect demos. Prefer an eligible native Live API and retain modular STT–LLM–TTS as an alternative. Gemini Live remains an unapproved technical candidate. Restrict simulations to development and QA. No dedicated VM initially.
 
-For the first one or two pilots, configure business profiles manually in our application. Use fictional data for development, and introduce real customer data only after all eligibility, consent, privacy, security and budget gates pass. If Dograh is selected later, configure its agents manually before automating creation. Do not build a public Vapi clone or a fully self-service SaaS in the MVP.
+For the first one or two pilots, configure business profiles manually in our application. Use fictional data for development, and introduce real customer data only after all eligibility, consent, privacy, security and budget gates pass. Manage Dograh workflows through documented API/SDK operations. Manual setup and widget attachment are acceptable initially. Do not build a public Vapi clone or a fully self-service SaaS in the MVP.
 
 ### Goals
 
@@ -27,19 +27,19 @@ For the first one or two pilots, configure business profiles manually in our app
 
 ### Non-goals for MVP
 
-No custom audio-streaming engine, visual workflow editor, automated prospect scraping or mass outreach, AI outbound cold calls, automatic billing, full CRM, voice cloning, healthcare/legal intake, or complex multi-location scheduling. No separate number per prospect. No real booking, SMS or external side effects from demo agents. No requirement to use OpenAI Realtime.
+No custom audio-streaming engine, visual workflow editor, automated prospect scraping or mass outreach, AI outbound cold calls, automatic billing, full CRM, voice cloning, healthcare/legal intake, or complex multi-location scheduling. No separate number per prospect. No real booking, SMS or external side effects from demo agents. OpenAI Realtime is excluded.
 
 ## 2. Decision register
 
 | ID | Decision | Status | Rationale |
 |---|---|---|---|
 | D01 | Agency / freelance service before public SaaS | Agreed | Lower initial scope; recurring managed service |
-| D02 | Browser-native or simulated voice first; Dograh Cloud optional | Revised | Avoid paid platform fees during development |
-| D03 | Lovable-hosted branded frontend | Provisional | Fast AI-assisted UI development |
-| D04 | One managed PostgreSQL/auth backend | Proposed | Lovable Cloud vs external Supabase to select before implementation |
+| D02 | Dograh Cloud API/SDK and headless widget for prospect demos; simulation for development and QA | Agreed | Live activation is gated |
+| D03 | React, TypeScript and Tailwind frontend | Agreed | Fast AI-assisted UI development |
+| D04 | Supabase PostgreSQL/Auth and server-side functions | Agreed | One managed backend |
 | D05 | Browser-first personalized demos | Agreed | No telephony needed to try demo |
 | D06 | Manual business profile configuration first | Revised | No Dograh dependency; automate only after validation |
-| D07 | Browser-native speech; compare native Live and modular adapters | Revised | Lowest initial spend; final engine not selected |
+| D07 | Prefer native Live API; retain modular STT–LLM–TTS | Agreed | Lowest initial spend; final engine not selected |
 | D08 | Smallest AI and Deepgram voice candidates | Verify | Actual adapter availability, quality, terms and costs untested |
 | D09 | No separate VM initially | Agreed | Browser and managed hosting first; phone service deferred |
 | D10 | Client portal and post-call analytics | Agreed in principle | Demonstrate value and recurring service performance |
@@ -48,7 +48,7 @@ No custom audio-streaming engine, visual workflow editor, automated prospect scr
 | D13 | Public demo access control | Blocking verification | Widget domain restrictions alone do not provide a hard usage limit |
 | D14 | Production calendar | Deferred | Lead capture first; add actual calendar only if client requires it |
 | D15 | First 1–2 limited pilots free or nominal fee | Proposed | Commercial pricing after validation; no guaranteed sales or profit |
-| D16 | ₹0 development target; ₹200–₹500 total initial cash ceiling | Agreed | No automatic paid upgrades or unapproved spend |
+| D16 | ₹0 development target; ₹500 maximum initial outlay | Agreed | No automatic paid upgrades or unapproved spend |
 | D17 | Gemini Live | Evaluate only | Technical candidate; eligibility, intended audience and privacy restrictions are release gates |
 
 ## 3. Users and permissions
@@ -56,7 +56,7 @@ No custom audio-streaming engine, visual workflow editor, automated prospect scr
 | Role | Access |
 |---|---|
 | Agency administrator | Manage tenants, agents, demo links, authorized integrations, usage, client invitations and support |
-| Prospect / demo visitor | Only approved public demo information and an explicitly simulated interaction |
+| Prospect / demo visitor | Only approved public demo information and a genuine voice interaction once live gates pass |
 | Client owner / authorized staff | Their own business's production leads, calls, reports and approved configuration |
 | Caller | Inbound voice interaction only; no dashboard access |
 | Provider webhook | Narrow authenticated server-to-server ingestion endpoint only |
@@ -67,29 +67,29 @@ All client privileges must be enforced in the backend and database, not just hid
 
 ```mermaid
 flowchart TD
-  A[Agency admin] --> W[Lovable hosted web application]
+  A[Agency admin] --> W[React / TypeScript / Tailwind frontend]
   P[Prospect] --> W
   C[Client staff] --> W
-  W --> B[Managed auth / database / short server functions]
-  W --> V[Browser speech or clearly labeled simulation]
-  V -->|Optional eligible model via secure interface| B
+  W --> B[Supabase Auth / PostgreSQL / server functions]
+  W -. Gated live voice .-> V[Official Dograh headless widget]
+  V <--> D[Dograh Cloud]
+  B -->|Workflow management API| D
   B --> R[Usage records and basic reporting]
-  W -. Future managed voice adapter .-> D[Dograh Cloud or eligible realtime provider]
   T[Authorized inbound phone] -. Later .-> D
   D -. Authorized events and tools .-> B
 ```
 
 ### Ownership and boundaries
 
-- **Lovable application:** branded admin, demo and client pages; browser experience; no long-running audio worker.
+- **React application:** branded admin, demo and client pages; browser experience; no long-running audio worker.
 - **Managed backend:** authentication, tenant permissions, demo link lookup, short API calls, business tools, webhook ingestion, reporting and usage accounting.
-- **Initial voice layer:** browser speech recognition and speech synthesis where supported, or a clearly labeled simulation; short model requests only through an eligible secure backend. Browser speech may depend on external browser services and may not be suitable for private data.
-- **Optional Dograh Cloud:** future managed real-time voice, workflow, telephony and configured call events; not required for M0/M1.
+- **Development and QA voice layer:** clearly labeled local simulation using fictional fixtures.
+- **Dograh Cloud:** hosted workflows, live browser audio through the official headless widget and authenticated post-call events. Telephone service is deferred.
 - **Model services:** separate speech recognition, reasoning and synthesis, or future native audio alternative. Use eligible accounts only and verify data terms.
 - **Phone provider:** inbound calls, authorized forwarding and optional staff transfer. Separate from the browser demo.
 - **Future self-hosting:** evaluate open-source Dograh on appropriate compute only after demand is proven. Preserve business configuration in our own backend to reduce migration friction. No claim of zero vendor lock-in or effortless migration.
 
-### Browser-only alternative
+### Local development and QA
 
 A mock or browser-native demonstration can be built without a VM using browser APIs or simulated responses. It is suitable for learning/UI validation, not a guaranteed 24/7 phone receptionist. A custom real-time telephone engine would need appropriate always-available infrastructure. Do not use short-lived edge functions as the persistent audio worker.
 
@@ -98,7 +98,7 @@ A mock or browser-native demonstration can be built without a VM using browser A
 | Priority | Feature | Stage |
 |---|---|---|
 | P0 | Fictional business agent specification and test scenarios | M0 |
-| P0 | Mock Lovable demo page, clearly labeled simulation | M0 |
+| P0 | Labeled development and QA demo fixture | M0 |
 | P0 | Single real browser integration using eligible access | M1 |
 | P0 | Admin login, business profiles, separate demo agents and unique links | M1 |
 | P0 | Verified demo safety, spending protection and revocation | M1 |
@@ -106,7 +106,7 @@ A mock or browser-native demonstration can be built without a VM using browser A
 | P0 | One authorized inbound phone agent with reliable fallback | M3 |
 | P1 | Real leads, staff follow-up and owner notifications | M3 |
 | P1 | Actual calendar booking, if required | M4 |
-| P1 | Programmatic duplication and configuration of demo agents | M4 |
+| P1 | Programmatic duplication and configuration of demo agents | Codex Prompt 3 |
 | P2 | Advanced analytics, automated billing, additional CRM integrations | Later |
 | P2 | Self-hosting or alternative orchestration provider | Later |
 
@@ -114,11 +114,11 @@ P0 means required for the indicated milestone, not required all at once. M0 is e
 
 ## 6. Personalized demo requirements
 
-### 6.1 Manual creation (first release)
+### 6.1 Profile and workflow creation
 
 The agency prepares a business profile using manually reviewed, public information: business name, website, services, opening hours, timezone, service area, approved FAQs and source URLs. Unknown prices or policies remain unknown. Use no misleading branding, private customer data or unsupported claims. Obtain permission for logo/brand asset use where necessary.
 
-Create a reusable browser demo configuration from the reviewed business profile. If a managed provider is later chosen, store its separate demo agent/workflow reference and appropriate embed configuration in the agency backend. Generate a unique revocable demo link. Do not expose privileged Dograh credentials or unpublished private business configuration.
+Create a reusable browser demo configuration from the reviewed business profile. Store the separate Dograh demo workflow reference and restricted widget configuration in Supabase. Generate a unique revocable demo link. Do not expose privileged Dograh credentials or unpublished private business configuration.
 
 ### 6.2 Public demo page
 
@@ -126,30 +126,31 @@ Route: `/demo/:slug` (slug is a high-entropy identifier, not an authorization cr
 
 The page includes business name, a short explanation, an independent demonstration disclosure, a microphone start/end control, connection state, three sample customer questions, a privacy notice and a way to contact the agency. Show a graceful fallback when microphone permission is denied, the browser is unsupported, or the service is unavailable.
 
-Use our own browser demo UI first. An approved managed widget or native audio interface is optional after integration, eligibility and cost controls are tested. Browser microphone access must follow a deliberate user action. No autoplay or microphone capture before consent.
+Render the branded browser controls around the official Dograh headless widget. Live activation stays disabled until provider eligibility, integration and spending controls are verified and activation is explicitly authorized. Browser microphone access must follow a deliberate user action. No autoplay or microphone capture before consent.
 
 ### 6.3 Demo safety (release blocker)
 
 - Demo workflows have no production credentials, real booking or messaging tools. Use synthetic slots and fictional records only.
-- Proposed policy: maximum 3 minutes per conversation, 2 sessions per demo, 7-day link expiry, configurable global budget and emergency disable switch. These values are design defaults, not currently supported claims.
-- If Dograh is selected, its widget documentation indicates the standard token has no configured expiry/usage cap in the embed dialog. Domain allowlisting is not a substitute for server-enforced metering. A client-side timer or expiring Lovable page does not invalidate a copied provider token.
-- Verify provider-enforced call duration, session authorization, budget controls and effective revocation. Test direct widget access outside the UI. If unavailable, keep live demos private/supervised and offer a clearly labeled simulated or prerecorded public demo instead. Do not distribute unrestricted live links.
+- Required policy: 120 seconds per call, two sessions per link, seven-day expiry, one concurrent demo call project-wide and an emergency disable switch. Total initial outlay is capped at ₹500.
+- Dograh documents token usage limits and allowed domains. Verify actual expiry, quota, concurrency, termination, revocation, direct token reuse protection and the hard spending cap upstream.
+- Verify provider-enforced call duration, session authorization, budget controls and effective revocation. Test direct widget access outside the UI. If any control is unavailable, keep prospect voice access disabled and show an unavailable state. Simulations remain limited to development and QA.
 - No real names, phone numbers or emails are required for demo scenarios; encourage fictional inputs. Store minimal demo telemetry only, with appropriate disclosures.
 
-### 6.4 Later automation
+### 6.4 Workflow automation
 
-After the manual workflow works, investigate provider API/SDK support for template duplication, updating prompts and knowledge, model assignment, publishing, widget provisioning and disabling. Maintain an explicit version and a review step before sharing a generated link. If any API step is unsupported, retain a manual action rather than inventing an endpoint.
+Use verified Dograh API/SDK contracts for workflow duplication, updating prompts and knowledge, model assignment and publishing. Verify widget provisioning and revocation separately. Maintain an explicit version and a review step before sharing a generated link. If any API step is unsupported, retain a manual action rather than inventing an endpoint.
 
 ## 7. Reference agent: fictional auto detailing business
 
-**Example:** Cedar Auto Detail (fictional), timezone America/Chicago. Example services: interior detailing, exterior detailing, full detail and ceramic coating. Example hours: Monday–Saturday 9 AM–5 PM local time. No invented pricing or real appointments. These values are test fixtures, not a market or client decision.
+**Canonical test business:** fictional Clearview Auto Detailing. Use the America/Chicago timezone, services, hours and FAQs in `VOICE_AGENT_PROMPTS.md`.
 
 ### Reusable agent instructions (demo)
 
 ```text
-You are the AI receptionist in an independent, simulated demonstration
+You are the AI receptionist in an independent demonstration
 for {{business_name}}. Tell the visitor this is a demo, not the official
-business phone line. No real appointments, payments or messages occur.
+business phone line. In QA simulations, disclose that the conversation is simulated.
+In a live demo, identify it as a live AI conversation. Sample outcomes are fictional.
 
 Speak in concise, friendly American English. Ask one question at a time.
 Use only the reviewed business facts and FAQs supplied in {{knowledge}}.
@@ -184,7 +185,7 @@ Test normal service questions, unknown pricing, an interruption, background nois
 Routes: `/admin`, `/admin/businesses`, `/admin/businesses/:id`, `/admin/demos`, `/admin/usage`.
 
 - Create and edit business profiles, reviewed FAQs and source references.
-- Track prospect status: draft, reviewed, demo ready, shared, interested, pilot, active, archived. Manual updates first.
+- Track prospect pipeline status (draft, reviewed, demo ready, shared, interested, converted, archived) separately from client status (none, pilot, active, paused, closed). An authorized conversion moves the prospect to converted and the client to pilot without activating live services.
 - Map demo and production workflows separately; show provider references and configuration status.
 - Generate, disable and review demo links. Display whether live access controls were verified.
 - View usage and estimated costs by business and environment, with timestamps and reconciliation status.
@@ -212,7 +213,7 @@ Client portal is private. Clients see only their own production data and plan in
 | Unresolved inquiries | Calls requiring follow-up according to reviewed criteria |
 | Booking conversion | Verified bookings / chosen eligible calls; show denominator |
 
-Metrics must use the same period, timezone, filters and source records. Exclude demo/test runs. Do not infer revenue from bookings; optionally show verified revenue only if the client supplies reconciled sales data. Label missing data rather than treat it as zero.
+Metrics must use the same period, timezone, filters and source records. Exclude demo, synthetic and browser-observed activity. Base production analytics and related portal records on provider-verified production sessions. Do not infer revenue from bookings; optionally show verified revenue only if the client supplies reconciled sales data. Label missing data rather than treat it as zero.
 
 ### Call detail
 
@@ -220,7 +221,7 @@ Date/time, permitted caller details, duration, outcome, service interest, verifi
 
 ### Post-call analysis
 
-Extract a structured summary, customer intent, requested service, follow-up action, unresolved questions and qualification status. Mark generated classifications as AI-derived and editable. Never let AI summaries establish payment, booking success or verified revenue. Start with structured browser session events and deterministic summaries; use an eligible analysis model or Dograh native extraction/QA only when authorized and within budget. Keep analysis jobs retryable and deduplicated.
+Extract a structured summary, customer intent, requested service, follow-up action, unresolved questions and qualification status. Mark generated classifications as AI-derived and editable. Never let AI summaries establish payment, booking success or verified revenue. Use deterministic summaries for development and QA fixtures; for production, use verified records and an eligible analysis model or Dograh native extraction/QA only when authorized and within budget. Keep analysis jobs retryable and deduplicated.
 
 Start with call history and lead records, then a monthly report. Advanced charts and automatic reporting can follow. Include basic reporting in the service fee; offer deeper analysis and optimization as an optional higher tier.
 
@@ -230,7 +231,7 @@ Use UUID internal keys, UTC timestamps, explicit business IANA timezone, foreign
 
 | Entity | Key fields |
 |---|---|
-| businesses | id, name, website, timezone, niche, status, business_hours |
+| businesses | id, name, website, timezone, niche, prospect_status, client_status, business_hours |
 | memberships | business_id, user_id, role; unique pair |
 | agency_roles | user_id, role; managed only by authorized admin |
 | knowledge_items | business_id, question, answer, source_url, reviewed_at, status |
@@ -264,7 +265,7 @@ These are proposed **our application** interfaces, not asserted Dograh endpoints
 | check-availability (later) | Query real calendar/resource availability in business timezone |
 | create-booking (later) | Validate slot, recheck conflicts, enforce idempotency and return verified booking result |
 
-### Webhook requirements (optional managed voice phase)
+### Webhook requirements
 
 Use Dograh-supported authenticated headers/credentials over HTTPS; verify incoming authentication before processing. Confirm actual header names and event shape with a test fixture. Resolve tenant and environment from server-owned mapping, not a caller-supplied business_id. Store stable delivery/run identifiers, handle retries and duplicate events, and reconcile missing calls periodically. Do not assume every call completion reaches a webhook node; test early hangups, failures and disconnects. The endpoint should acknowledge durable ingestion quickly; do slower analysis separately.
 
@@ -292,22 +293,22 @@ Operational checklist: daily error and usage review during pilot; threshold aler
 
 ## 13. Cost model and agency economics
 
-The binding MVP spending target is ₹0, with a total initial cash ceiling of ₹200–₹500. All USD figures below are future comparison scenarios, not current commitments. Figures are planning estimates, not measured bills or guaranteed margins. Provider terms, model availability and current prices must be rechecked before procurement. No purchase required for M0.
+The binding MVP spending target is ₹0, with a total initial cash ceiling of ₹500. All USD figures below are future comparison scenarios, not current commitments. Figures are planning estimates, not measured bills or guaranteed margins. Provider terms, model availability and current prices must be rechecked before procurement. No purchase required for M0.
 
 ### Free-tier-first budget and pilot constraints
 
 | Component | Initial path | Target |
 |---|---|---|
-| UI and hosting | Lovable free allowance, if eligible and sufficient | ₹0 |
-| Database/auth | One eligible free managed backend, or local fixtures | ₹0 |
-| Speech | Browser speech or offline/simulated fallback | ₹0 target |
+| UI and hosting | Eligible free static hosting | ₹0 |
+| Database/auth | Supabase within verified quotas, or local development fixtures | ₹0 |
+| Speech | Local simulation for development and QA | ₹0 target |
 | Model | Optional eligible free allowance; verify model-specific quota and data policy | ₹0 target |
 | Reporting | Database aggregates and basic structured results | ₹0 target |
-| Dograh, Twilio, VM, paid domain | Deferred | ₹0 initially |
+| Paid voice, telephony, VM and paid domain | Disabled during local development | ₹0 initially |
 
-Free tiers can change, expire or impose rate limits, commercial restrictions and storage limits. Do not assume they are appropriate for real customer information. Gemini Live may simplify native audio, but its developer API age and intended-audience rules must be satisfied; do not bypass those restrictions or treat free-tier availability as production authorization. Use fictional data and a browser-native or offline simulation while eligibility is unresolved.
+Free tiers can change, expire or impose rate limits, commercial restrictions and storage limits. Do not assume they are appropriate for real customer information. Gemini Live may simplify native audio, but its developer API age and intended-audience rules must be satisfied; do not bypass those restrictions or treat free-tier availability as production authorization. Use fictional data and a labeled local simulation in development and QA.
 
-One or two pilots: time-limited, browser-only, with pre-agreed session/minute caps and no guarantee of telephone coverage or uptime. Offer free or nominal pricing subject to lawful contracts and eligible billing arrangements. Do not promise free production service. A pilot may use fictional or approved non-sensitive information; real customer data requires separate authorization and privacy checks. If free allowances are exhausted, stop live sessions and fall back to simulation; no automatic paid upgrade. Reserve the ₹200–₹500 ceiling for explicitly approved eligible expenses only. If a vendor has no enforceable spend cap, do not expose unrestricted live access. Track development and pilot spend together, including any fees/taxes.
+One or two pilots: time-limited, browser-only, with pre-agreed session/minute caps and no guarantee of telephone coverage or uptime. Offer free or nominal pricing subject to lawful contracts and eligible billing arrangements. Do not promise free production service. A pilot may use fictional or approved non-sensitive information; real customer data requires separate authorization and privacy checks. If free allowances are exhausted, stop live sessions and show an unavailable state. Reserve the ₹500 ceiling for explicitly approved eligible expenses only. If a vendor has no enforceable spend cap, do not expose unrestricted live access. Track development and pilot spend together, including any fees/taxes.
 
 ### Future paid-platform comparison (deferred)
 
@@ -329,7 +330,7 @@ Budget candidate: Smallest AI speech recognition and synthesis; balanced candida
 
 Excluded: plan minimums, unused credits, additional tokens/reasoning, provider-specific rounding, phone rental, forwarding/transfer legs, recordings, storage, notifications, hosting, taxes, payment fees, support labor, refunds and acquisition. Use conservative budgets and compare to actual invoices.
 
-Example: 100 prospects with 25% testing for three minutes each = 75 demo minutes; at $0.03036/min ≈ $2.28 in variable voice fees, excluding all other costs. This is a scenario, not expected conversion.
+Example: 100 prospects with 25% testing for two minutes each = 50 demo minutes; at $0.03036/min ≈ $1.52 in variable voice fees, excluding all other costs. This is a scenario, not expected conversion.
 
 ### Proposed commercial package (not finalized)
 
@@ -361,7 +362,7 @@ Create repo with this PRD, decision log and test fixtures. Build fictional demo 
 
 ### M1 — One controlled real browser demo
 
-Test one fictional browser-native agent in Lovable, with text fallback and optional eligible free model access. Check microphone behavior, browser support, quota, cost controls, latency and isolation. Evaluate native audio and Dograh only if eligible and necessary. Exit: reliable controlled browser demo within ₹0 target and verified safeguards; otherwise keep public version mock-only.
+Verify Dograh workflow and widget contracts, eligibility, cost controls, browser behavior, latency and agent isolation. Follow the assigned Codex prompts. Exit: verified safeguards and explicit authorization before enabling access.
 
 ### M2 — Data and reporting
 
@@ -383,9 +384,9 @@ Add real calendar/CRM tools if required, automate agent creation after verified 
 
 | ID | Question | Required before |
 |---|---|---|
-| Q01 | Which managed backend: Lovable Cloud or independent Supabase? | M1 data integration |
-| Q02 | Which browser speech/model options meet eligibility, commercial and privacy terms? Can Dograh be added later? | Live testing |
-| Q03 | Which exact STT, LLM and TTS adapters/models work together; actual costs and latency? | M1 |
+| Q01 | What are the verified Supabase quotas and terms? | Managed deployment |
+| Q02 | Which native Live API compatible with Dograh meets eligibility, commercial and privacy terms? | Live testing |
+| Q03 | Which exact STT, LLM and TTS adapters/models work together; actual costs and latency? | If evaluating the modular alternative |
 | Q04 | Is there provider-enforced max duration, session authorization, spending cap and widget revocation? | Public live demos |
 | Q05 | Does headless widget support needed lifecycle events and multiple routes safely? | Custom widget UI |
 | Q06 | Which exact webhook fields, auth, retries, early hangup coverage and reconciliation API exist? | M2 |
@@ -396,17 +397,17 @@ Add real calendar/CRM tools if required, automate agent creation after verified 
 | Q11 | Can agent duplication, publishing and embed provisioning be automated with documented APIs? | M4 |
 | Q12 | What actual usage and support capacity justify self-hosting? | Infrastructure migration |
 | Q13 | What free allowances, browser support and hard limits are actually available? | M1 |
-| Q14 | What limited pilot duration and usage can fit the total ₹200–₹500 ceiling? | M2a |
+| Q14 | What limited pilot duration and usage can fit the total ₹500 ceiling? | M2a |
 
 ## 17. Instructions for AI coding tools
 
 Treat this PRD as the baseline; ask only for genuinely blocking information. Implement one milestone at a time, not the entire platform in a single prompt. Before any change, identify files, schema changes, security implications and the acceptance checks. Keep existing behavior intact. Use provider adapters and test fixtures instead of hardcoding unverified external endpoints. Store secrets only in managed backend secret storage. Never generate real credentials, public RLS policies, fake confirmations, synthetic analytics presented as actual results, or unrestricted paid demo access. Use no OpenAI Realtime API. Do not require Dograh, Gemini Live, Twilio, a paid account or VM for M0. Keep the voice adapter replaceable and honor the initial cash ceiling. Update the decision log whenever an assumption is changed. Report what was tested and what remains incomplete.
 
-**Suggested next build task (M0):** Create the fictional Cedar Auto Detail receptionist specification, a reusable demo page with simulated responses, and an acceptance-test checklist. Do not connect paid APIs, phone numbers, real calendars or live client data in this step.
+**Suggested next build task (M0):** Follow Prompt 1 when assigned, using the fictional Clearview Auto Detailing fixture for development and QA. Do not connect paid APIs, phone numbers, real calendars or live client data in this step.
 
 ## 18. Reference sources and evidence notes
 
-**v0.2 change log:** Replaced the Dograh-first assumption with a free-tier-first browser MVP, added a total ₹200–₹500 spending ceiling and limited 1–2-client pilot stage, and deferred telephony and paid voice infrastructure. Retained the original future architecture, security and paid-cost estimates for comparison only. No new pricing or quota verification was performed in this revision.
+**v0.3 change log:** Aligned the stack, gated Dograh prospect demos, demo limits, canonical fixture, status model and verified production reporting with the decision log. Pricing and quotas remain unverified.
 
 Public documentation reviewed 1 December 2026. Vendor statements establish documented features, not independently verified performance. Prior conversation's model and telephone rates are illustrative inputs pending direct billing verification.
 
@@ -417,8 +418,7 @@ Public documentation reviewed 1 December 2026. Vendor statements establish docum
 - [S5] Dograh webhook guide: https://www.dograh.com/hub/blogs/webhook-voice-agents-real-time-data — call results and payload configuration.
 - [S6] Dograh webhook security: https://www.dograh.com/hub/blogs/secure-voice-agent-tool-calls-webhooks
 - [S7] Dograh versioning: https://www.dograh.com/hub/explore/self-hosted-voice-agent-versioned-releases
-- [S8] Lovable security: https://lovable.dev/blog/a-founders-guide-to-lovable-security
 - [S9] Provider prices to recheck: https://deepgram.com/pricing ; https://groq.com/pricing ; https://www.cartesia.ai/pricing ; https://elevenlabs.io/pricing/api ; https://www.twilio.com/en-us/voice/pricing/us ; https://ai.google.dev/gemini-api/terms
 - [S10] FTC CAN-SPAM business guide: https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business
 
-**End of PRD v0.2.** Keep future changes versioned. No live implementation has been created or tested by this document.
+**End of PRD v0.3.** Keep future changes versioned. No live implementation has been created or tested by this document.
