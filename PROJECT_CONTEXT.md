@@ -65,8 +65,6 @@ Use tenant-scoped authorization/RLS, opaque expiring links, immutable approved s
 - Separate agreed decisions, preferred candidates, assumptions and verified test results. Flag contradictions before changes; update context/decision log when decisions change.
 - Build incrementally; preserve existing functionality; report actual tests and blockers. Do not spend credits or enable billing without explicit approval and eligibility.
 
-## Next tasks
+## Release status
 
-1. Start Prompt 1 from `CODEX_BUILD_PROMPTS.md` when assigned. Use fictional fixtures in development and QA.
-2. Verify provider eligibility, Dograh API and widget behavior, full costs, upstream limits and webhook authentication before live activation. Document evidence and outstanding gates.
-3. Verify tenant isolation and obtain production authorization before handling real customer data or deploying commercially.
+Prompts 1–7 are implemented for local review. Follow README.md for private QA, mobile setup and the proposed free-tier configuration. The application defaults to disabled voice, workflow management and webhook ingestion. Private QA explicitly selects mock workflow management. See DECISION_LOG.md for verified checks and outstanding release gates.

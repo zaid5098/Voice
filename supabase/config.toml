@@ -1,0 +1,28 @@
+project_id = "voice-agency-local"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+enable_signup = false
+
+[db.seed]
+enabled = false
+
+[functions.agent-management]
+# The handler verifies the bearer token with Auth before checking agency_roles.
+verify_jwt = false
+
+[functions.dograh-post-call]
+# Dograh sends the configured webhook bearer credential, not a Supabase JWT.
+verify_jwt = false

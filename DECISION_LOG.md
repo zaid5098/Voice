@@ -2,7 +2,7 @@
 
 Version 0.2 | 2026-12-03 | Planning baseline
 
-**Status:** No application deployment, provider purchase, live voice call or database migration has been verified in this project. Documentation is not evidence of a working integration.
+**Status:** Prompts 1–7 are ready for private QA. Live provider integration and production release gates remain open.
 
 ## 1. Active decisions
 
@@ -60,12 +60,12 @@ Prior documentation recorded Dograh Cloud PAYG at $0.01/platform minute, credit 
 
 | ID | Required evidence | Status |
 |---|---|---|
-| V01 | Eligible provider and commercial/audience/data-use terms; adult involvement where required; no bypass of age restrictions | Open |
-| V02 | Dograh Cloud API access, supported native model, actual pricing and minimum combined checkout within ₹500 | Open |
-| V03 | Widget attachment, supported origin and agent switching; automated token provisioning optional | Open |
-| V04 | Provider-enforced duration, quota, concurrency, expiry/revocation, direct token reuse protection and hard global spending ceiling; no auto-recharge | Blocking public live demos |
-| V05 | Actual two-tenant RLS, backend authorization and immutable demo snapshots | Untested |
-| V06 | Authentic post-call browser webhook, replay/deduplication, trusted run mapping and reconciliation | Untested |
+| V01 | Eligible provider and commercial/audience/data-use terms | Open. The Gemini Developer API requires eligible adult account holders. Provider and audience eligibility need review before activation. |
+| V02 | Dograh Cloud API access, supported native model, actual pricing and minimum combined checkout within ₹500 | Open. The mock rate is test data. Minimum checkout and all-in charges remain unverified. |
+| V03 | Widget attachment, supported origin and agent switching; automated token provisioning optional | Headless contract reviewed. Cloud serving, origin and mixed-agent switching remain unverified. |
+| V04 | Provider-enforced duration, quota, concurrency, expiry/revocation, direct token reuse protection and hard global spending ceiling; no auto-recharge | Blocking. Published source shows duration configuration, token expiry, atomic per-token quota and deactivation. Cloud enforcement and binding every call start to our reservation remain unverified. |
+| V05 | Actual two-tenant RLS, backend authorization and immutable demo snapshots | Local migration tests cover member isolation, admin RPCs and immutable snapshots. Production verification remains open. |
+| V06 | Authentic post-call browser webhook, replay/deduplication, trusted run mapping and reconciliation | Mock receiver and database replay checks passed. Cloud delivery and reconciliation remain unverified. |
 | V07 | Real voice quality, latency, interruptions, disconnect handling and measured consumption | Untested |
 | V08 | Authorized production pilot, consent/privacy, fallback routing, support scope, reliable business tools | Blocking production |
 
@@ -84,10 +84,18 @@ Follow the latest explicit user decisions, then PROJECT_CONTEXT.md and this deci
 | AGENTS.md / CODEX_BUILD_PROMPTS.md | Repository instructions and phased implementation sequence |
 | COST_AND_PRICING.md / TESTING_CHECKLIST.md | Pending standalone documents |
 
-Prompt 1 is the next implementation phase when assigned. Live calls require V01–V04 and explicit authorization. Production also requires V05–V08.
+The local workspace includes workflow management, bounded QA demos, client reporting and deployment preparation. Live calls require V01–V04 and explicit authorization. Production also requires V05–V08.
 
 ## 6. Update convention
 
 Append date, decision ID, old/new direction, reason, evidence/reference, affected files and test status for each material change. Update PROJECT_CONTEXT.md when active decisions change. Do not mark a candidate as finalized or a gate as passed without evidence.
 
 2026-12-03 — D04–D06, D13–D14 and D19–D20 updated from the project owner’s decisions following Prompt 0. The project references and Codex prompts were reconciled. This was a documentation review; provider access, spending controls and database policies remain untested.
+
+2026-12-03 — Prompt 3 adds backend-managed workflow mappings and per-business voice personality. The default is warm, cheerful and professional. Drafts prefer native Live audio and support the modular alternative. Management writes run against a local mock. Cloud release gates remain open.
+
+2026-12-03 — Prompt 7, D14–D15 and V04–V06. The final audit found that a webhook run ID collision could promote a browser-observed session, including existing outcomes and linked records. Migration 007 rejects that transition and rolls back the event transaction. The regression test confirms the session and lead stay hidden. Workflow management now requires explicit transport selection. The frontend build rejects privileged Supabase key formats. Netlify configuration and the README prepare a static HTTPS deployment with microphone access disabled.
+
+All 30 automated tests passed. They exercised tenant RLS, conversion and reporting, agent mappings, public snapshot isolation, demo expiry and revocation, serialized mock reservations, budget exhaustion, webhook bearer authentication and replay handling. Lint, frontend type-check, both Deno function checks and a configured production build passed. A synthetic secret key failed the build as intended. Local Supabase migrations, password Auth, two-tenant PostgREST isolation, membership revocation and protected browser routes passed. The container health probe failed initially. Direct application checks passed with the probe ignored. Six fixture routes fit 360 and 390 px Chromium viewports. All five authenticated portal views loaded their empty results at 360 px without horizontal overflow.
+
+V01–V04 and V07–V08 still require owner and provider evidence. The ₹500 ledger and 120-second, two-session, seven-day and one-concurrent-call checks are local evidence only. V06 lacks Cloud delivery, guaranteed retries, gap monitoring and backfill beyond three pages of 100 runs. Collisions require trusted reconciliation. See the README recovery instructions. Free-tier account limits, hosted configuration and production RLS have not been verified. No paid call or public deployment was performed.
