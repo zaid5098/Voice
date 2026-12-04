@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { AudioLines, CalendarClock, Copy, ExternalLink, Link2, ShieldCheck } from 'lucide-react'
+import { weekdays } from './profileData'
 import { useParams } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { mockHeadlessVoice } from './headlessVoice'
@@ -6,13 +8,15 @@ import type { HeadlessVoiceAdapter, VoiceState } from './headlessVoice'
 
 type Snapshot = {
   name: string; agent: string; timezone: string
-  services: { name: string; price_usd?: number }[]
+  services: { name: string; price_usd?: number; duration_minutes?:number }[]
+  mock?:boolean
+  expiresAt?:string
   hours: Record<string,string>
   faq: { question: string; answer: string }[]
 }
 type Catalog = {
   agents: { id:string; name:string; workflow:string; mock:boolean; widgetAttached:boolean }[]
-  links: { id:string; name:string; expiresAt:string; revoked:boolean }[]
+  links: { id:string; name:string; expiresAt:string; revoked:boolean; status?:'available'|'expired'|'revoked'|'suspended';mock?:boolean }[]
 }
 
 function MockVoicePreview() {
@@ -47,9 +51,12 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
   const [catalog,setCatalog] = useState<Catalog>()
   const [agent,setAgent] = useState('')
   const [link,setLink] = useState('')
+  const [preview,setPreview] = useState<Snapshot>()
+  const [linkFilter,setLinkFilter] = useState('all')
   const [source,setSource] = useState('')
   const [busy,setBusy] = useState(false)
   const [notice,setNotice] = useState('')
+  const [actionError,setActionError] = useState('')
   const [version,reload] = useState(0)
   useEffect(() => {
     let current = true
@@ -70,14 +77,19 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
   async function run(method:string,args:Record<string,string>) {
     setBusy(true)
     setNotice('')
+    setActionError('')
     try {
       const { data,error } = await db.rpc(method,args)
       if (error) throw new Error(error.message)
-      if (method==='create_demo_link') setLink(window.location.origin + '/demo/' + data)
+      if (method==='create_demo_link') {
+        setLink(window.location.origin + '/demo/' + data)
+        setNotice('Demo link created. Copy it before leaving this page.')
+      }
+      if (method==='admin_demo_preview') {setPreview(data);return}
       if (method==='attach_demo_widget') { setSource(''); setNotice('Widget configuration stored.') }
       if (method==='revoke_demo_link') setNotice('Link revoked.')
       reload(v=>v+1)
-    } catch (e) { setNotice(e instanceof Error ? e.message : 'Request failed.') }
+    } catch (e) { setActionError(e instanceof Error ? e.message : 'Request failed.') }
     finally { setBusy(false) }
   }
   async function control(action:string, mockLink?:string) {
@@ -85,6 +97,7 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
     if (request) setAttempt(request)
     setBusy(true)
     setNotice('')
+    setActionError('')
     try {
       const {data,error} = await db.rpc('admin_demo_usage',{
         action, link:mockLink ?? null, request_id:request?.id ?? (action==='end' ? usage?.active?.id : null),
@@ -92,16 +105,20 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
       if (error?.code==='42501') { setUsage(undefined); setUsageState('restricted'); return }
       if (error) throw new Error(error.message)
       if (request) setAttempt(undefined)
-      if (data.error) { setNotice(data.error); reload(v=>v+1) }
+      if (data.error) { setActionError(data.error); reload(v=>v+1) }
       else setUsage(data)
-    } catch (e) { setNotice(e instanceof Error ? e.message : 'Demo control unavailable.') }
+    } catch (e) { setActionError(e instanceof Error ? e.message : 'Demo control unavailable.') }
     finally { setBusy(false) }
   }
   const selected = catalog?.agents.find(a=>a.id===agent)
+  const statusOf=(entry:Catalog['links'][number])=>entry.revoked ? 'revoked' :
+    new Date(entry.expiresAt)<=new Date() ? 'expired' : entry.status ?? 'available'
+  const visibleLinks=catalog?.links.filter(entry=>linkFilter==='all' || statusOf(entry)===linkFilter)
   return <>
+    <header className="page-heading"><h1>Personalized demos</h1>
+      <p>Preview a reviewed profile and create a seven-day share link. Live voice is disabled.</p></header>
     <section className="panel section profile-form">
-      <h1>Personalized demos</h1>
-      <p>Share a reviewed business profile. Live calls are disabled.</p>
+      <h2>New demo link</h2>
       {catalogError && <div className="profile-form">
         <p role="alert" className="feedback error">{catalogError}</p>
         <button className="button secondary" onClick={()=>reload(v=>v+1)}>Retry loading demos</button>
@@ -109,12 +126,20 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
       {!catalog && !catalogError && <p role="status" className="feedback">Loading demo agents…</p>}
       {catalog?.agents.length===0 && <p className="muted">Published demo workflows will appear here when they are available.</p>}
       <label>Published demo agent
-        <select value={agent} onChange={e=>{setAgent(e.target.value);setSource('')}}>
+        <select value={agent} onChange={e=>{setAgent(e.target.value);setSource('');setPreview(undefined)}}>
           <option value="">Choose an agent</option>
           {catalog?.agents.map(a=><option key={a.id} value={a.id}>{a.name} · workflow {a.workflow}{a.mock ? ' (mock)' : ''}</option>)}
         </select>
       </label>
-      <button className="button primary" disabled={busy || !selected} onClick={()=>run('create_demo_link',{target:agent})}>Create seven-day link</button>
+      <div className="action-row">
+        <button className="button secondary" disabled={busy || !selected}
+          onClick={()=>run('admin_demo_preview',{target:agent})}>Preview profile</button>
+        <button className="button primary" disabled={busy || !selected || (selected.mock && !import.meta.env.DEV)}
+          onClick={()=>run('create_demo_link',{target:agent})}><Link2 size={16} aria-hidden="true" /> Create seven-day link</button>
+      </div>
+      {selected?.mock && !import.meta.env.DEV && <p className="muted">Mock links can be created in isolated development QA.</p>}
+      {preview && <div className="demo-preview"><button className="button subtle" onClick={()=>setPreview(undefined)}>Close preview</button>
+        <DemoProfile snapshot={preview} preview /></div>}
       {link && <div className="profile-form">
         <label>New shareable URL<input readOnly value={link} onFocus={e=>e.currentTarget.select()} /></label>
         <p>Copy this URL before leaving the page.</p>
@@ -122,8 +147,8 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
           <button className="button secondary" onClick={async()=>{
             try { await navigator.clipboard.writeText(link); setNotice('Link copied.') }
             catch { setNotice('Select and copy the URL above.') }
-          }}>Copy URL</button>
-          <a className="button secondary" href={link} target="_blank" rel="noreferrer">Open demo</a>
+          }}><Copy size={16} aria-hidden="true" /> Copy URL</button>
+          <a className="button secondary" href={link} target="_blank" rel="noreferrer">Open demo <ExternalLink size={15} aria-hidden="true" /></a>
         </div>
       </div>}
       {selected && !selected.mock && <>
@@ -134,14 +159,25 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
           {selected.widgetAttached ? 'Replace configuration' : 'Attach configuration'}
         </button>
       </>}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p className="feedback success" role="status">{notice}</p>}
+      {actionError && <p className="feedback error" role="alert">{actionError}</p>}
+    </section>
+    <section className="panel section profile-form">
       <h2>Share links</h2>
-      {catalog?.links.length===0 && <p>No demo links yet.</p>}
-      <ul className="rows">{catalog?.links.map(l=><li key={l.id}>
-        <span>{l.name} · {l.revoked ? 'Revoked' : new Date(l.expiresAt)<=new Date() ? 'Expired' : 'Expires '+new Date(l.expiresAt).toLocaleDateString()}</span>
-        {import.meta.env.DEV && usage?.mockLinks.includes(l.id) && <button className="button secondary"
-          disabled={busy || l.revoked || usage.stopped} onClick={()=>control('start',l.id)}>Reserve mock session</button>}
-        <button className="button secondary" disabled={busy || l.revoked} onClick={()=>run('revoke_demo_link',{target:l.id})}>Revoke</button>
+      <label>Link status<select value={linkFilter} onChange={e=>setLinkFilter(e.target.value)}>
+        <option value="all">All statuses</option><option value="available">Available</option><option value="suspended">Suspended</option>
+        <option value="expired">Expired</option><option value="revoked">Revoked</option>
+      </select></label>
+      {visibleLinks?.length===0 && <p className="muted">{catalog?.links.length ? 'No links match this status.' : 'No demo links yet.'}</p>}
+      <ul className="rows">{visibleLinks?.map(l=><li key={l.id}>
+        <div><strong>{l.name}</strong><div className="muted">Expires {new Date(l.expiresAt).toLocaleString()}{l.mock ? ' · QA mock':''}</div></div>
+        <div className="action-row">
+          <span className="record-status">{statusOf(l)}</span>
+          {import.meta.env.DEV && usage?.mockLinks.includes(l.id) && <button className="button secondary"
+            disabled={busy || statusOf(l)!=='available' || usage.stopped} onClick={()=>control('start',l.id)}>Reserve mock session</button>}
+          <button className="button secondary" disabled={busy || l.revoked || statusOf(l)==='expired'}
+            onClick={()=>{if(window.confirm('Revoke this link permanently?')) void run('revoke_demo_link',{target:l.id})}}>Revoke</button>
+        </div>
       </li>)}</ul>
     </section>
     <section className="panel section profile-form">
@@ -182,20 +218,34 @@ function SnapshotDemo({db,slug}: {db:SupabaseClient;slug:string}) {
     })
     return () => { current = false }
   },[db,slug])
-  if (failed) return <p role="alert">Could not load this demo. Try reloading the page.</p>
-  if (snapshot===undefined) return <p role="status">Loading demo…</p>
-  if (!snapshot) return <p>Demo unavailable. The link may have expired or been revoked.</p>
-  return <section className="panel section profile-form">
-    <h1>{snapshot.name}</h1>
-    <p>Independent AI receptionist demo with {snapshot.agent}. Bookings shown in demos are simulated.</p>
-    <p role="status">Live voice is disabled.</p>
-    {snapshot.services.length>0 && <><h2>Services</h2><ul className="rows">{snapshot.services.map((s,i)=>
-      <li key={i}>{s.name}{s.price_usd != null && <span>${s.price_usd}</span>}</li>)}</ul></>}
-    {Object.keys(snapshot.hours).length>0 && <><h2>Hours · {snapshot.timezone}</h2><dl className="faq">
-      {Object.entries(snapshot.hours).map(([day,hours])=><div key={day}><dt>{day}</dt><dd>{hours}</dd></div>)}</dl></>}
-    {snapshot.faq.length>0 && <><h2>Questions</h2><dl className="faq">{snapshot.faq.map((q,i)=>
-      <div key={i}><dt>{q.question}</dt><dd>{q.answer}</dd></div>)}</dl></>}
-  </section>
+  if (failed) return <section className="panel empty-state"><h1>Could not load this demo</h1>
+    <p role="alert">Try reloading the page.</p></section>
+  if (snapshot===undefined) return <p className="feedback" role="status">Loading demo…</p>
+  if (!snapshot) return <section className="panel empty-state"><h1>Demo unavailable</h1>
+    <p>This link may have expired, been revoked, or been suspended.</p></section>
+  return <DemoProfile snapshot={snapshot} />
+}
+
+function DemoProfile({snapshot,preview=false}:{snapshot:Snapshot;preview?:boolean}) {
+  const name=preview ? <h3>{snapshot.name}</h3> : <h1>{snapshot.name}</h1>
+  return <div className="profile-form demo-profile">
+    <header className="panel section demo-heading">
+      <span className="brand-icon"><AudioLines aria-hidden="true" size={21} /></span>
+      <div><p className="muted">{preview ? 'Administrator preview' : snapshot.mock ? 'Fictional QA demo profile' : 'Receptionist demo profile'}</p>{name}</div>
+      <p>Explore the business information prepared for {snapshot.agent}, the receptionist.</p>
+    </header>
+    <div className="feedback"><ShieldCheck size={17} aria-hidden="true" /> Live voice is disabled. This page displays the approved business information.</div>
+    {snapshot.services.length>0 && <section className="panel section"><h2>Services</h2><ul className="rows">{snapshot.services.map((service,i)=>
+      <li key={i}><strong>{service.name}</strong><span>{[
+        service.duration_minutes!=null && service.duration_minutes+' min',
+        service.price_usd!=null && new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(service.price_usd),
+      ].filter(Boolean).join(' · ')}</span></li>)}</ul></section>}
+    {Object.keys(snapshot.hours).length>0 && <section className="panel section"><h2>Business hours</h2><p className="muted">{snapshot.timezone}</p><dl className="faq">
+      {weekdays.map(([day,label])=>snapshot.hours[day] && <div key={day}><dt>{label}</dt><dd>{snapshot.hours[day]}</dd></div>)}</dl></section>}
+    {snapshot.faq.length>0 && <section className="panel section"><h2>Frequently asked questions</h2>
+      {snapshot.faq.map((q,i)=><details className="history-entry demo-question" key={i}><summary>{q.question}</summary><p>{q.answer}</p></details>)}</section>}
+    {snapshot.expiresAt && <p className="muted demo-expiry"><CalendarClock size={16} aria-hidden="true" /> Link expires {new Date(snapshot.expiresAt).toLocaleString()}</p>}
+  </div>
 }
 
 export function PersonalizedDemo({db}: {db:SupabaseClient}) {

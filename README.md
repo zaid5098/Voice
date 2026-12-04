@@ -46,7 +46,7 @@ With a disposable local Supabase stack running, run `node supabase/tests/local-a
 
 Apply local migrations and copy `supabase/functions/.env.example` to `supabase/functions/.env.local` and run `supabase functions serve agent-management --env-file supabase/functions/.env.local` with the local Auth workspace. Open a business with a reviewed profile. The workflow panel imports the receptionist template, saves draft edits, duplicates, publishes and refreshes mock workflows. Personality is a business default applied when creating or saving drafts. Existing published workflows retain their saved instructions.
 
-The explicit local mock transport keeps simulated provider records in local PostgreSQL. Manual linking accepts an existing unclaimed provider workflow ID. In mock mode the record must belong to the selected business and environment. Keys and account references for any future authorized Cloud access belong exclusively in the function environment. The optional `cloud-readonly` management mode requires backend `DOGRAH_MANAGEMENT_MODE`, `DOGRAH_API_KEY` and `DOGRAH_ACCOUNT_REF`. Cloud writes and live calls are disabled.
+The explicit local mock transport keeps simulated provider records in local PostgreSQL. Manual linking accepts an existing unclaimed provider workflow ID. In mock mode the record must belong to the selected business and environment. Keys and account references for any future authorized Cloud access belong exclusively in the function environment. The management handler accepts only the explicit local/private QA mock mode. Cloud reads, Cloud writes and live calls are gated. The provider adapter remains available for a separately approved integration.
 
 An operation with an unknown outcome blocks further changes to that business. Inspect the server-only `workflow_operations` record and provider state before resolving it. Recover an unclaimed workflow through manual linking after verifying ownership and marking the reconciled operation failed. Never retry an uncertain create blindly.
 
@@ -91,3 +91,23 @@ The receiver checks up to three pages of 100 runs in the current active mapping.
 The sign-in page links to **Forgot password**. For each approved frontend origin, add its exact `/reset-password` URL to **Authentication → URL Configuration → Redirect URLs** in that Supabase project. For local QA with the default Vite URL, use `http://localhost:5173/reset-password`. Use the exact deployed HTTPS origin when approving the hosted update.
 
 Keep the reset email template's Supabase confirmation link (`{{ .ConfirmationURL }}`). Request a link, open it in the same browser profile and enter the new password twice. Recovery uses PKCE, so switching browsers or clearing site storage before opening the link requires a new request. This setup is independent of the existing administrator magic-link flow.
+
+
+## Workspace product update
+
+Migrations **008** and **009** add the administrator directory, client membership controls, archive and restore, dependency-checked permanent deletion, and demo preview and status. Apply them in order on a disposable local stack using `supabase migration up --local`. Any future hosted release requires separate approval and application of these migrations before serving the new frontend. The migrations leave the QA usage grant as configured.
+
+Convert a business to pilot before assigning access. Create and confirm a separate client account in Supabase Auth, then assign it by exact email under **Client access**. Owners and viewers can read the selected business’s verified activity. The UI supports role changes and revocation. Archiving suspends client access and unexpired demo links while preserving the records. Restoring returns eligible links and memberships to their prior state. Permanent deletion is available for archived prospects with no dependent activity or memberships. It removes their profile revisions and retains the audit history and ID.
+
+A reviewed profile and published demo workflow are required before preview and share-link creation. Copy each URL when it is created. Only its hash is stored. Archived or paused businesses can show suspended links. Expired and revoked links no longer resolve. Local mock links display fictional QA labeling and never make audio calls. Reports show authorized provider-verified data. The date filter uses UTC and the interface displays record times in the business timezone.
+
+### Browser regression tests
+
+With local Supabase running and all migrations applied, install Deno and a compatible Chromium browser, then run:
+
+```sh
+npm ci
+VOICE_CHROMIUM=/path/to/chromium npm run test:browser
+```
+
+The runner starts Vite and the real mock Edge Function handler on loopback. It uses local Auth and PostgREST, inserts explicitly labeled fictional reporting records, and expects a disposable database. It retains synthetic records for inspection, so use a fresh local database for a clean run. Set `VOICE_QA_SCREENSHOTS` to an output directory to capture screenshots. `VOICE_SUPABASE_CLI` and `VOICE_DENO` can point to alternate local executable paths.

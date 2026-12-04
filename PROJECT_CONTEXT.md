@@ -68,3 +68,5 @@ Use tenant-scoped authorization/RLS, opaque expiring links, immutable approved s
 ## Release status
 
 Prompts 1–7 are implemented for local review. Follow README.md for private QA, mobile setup and the proposed free-tier configuration. The application defaults to disabled voice, workflow management and webhook ingestion. Private QA explicitly selects mock workflow management. See DECISION_LOG.md for verified checks and outstanding release gates.
+
+The owner verified Netlify hosting and hosted Supabase sign-in, password recovery and tenant isolation. The product workspace update adds migrations 008 and 009 for operations and demos. They require separate review before any hosted rollout. Archive suspends access without removing retained records. Eligible permanent deletion retains audit references. The workflow handler currently runs only against an explicit private QA mock. See README.md for browser test setup and the decision log for provider rollout gates.

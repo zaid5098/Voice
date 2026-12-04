@@ -20,7 +20,7 @@ async function asUser(id: string) {
 beforeAll(async () => {
   // Supply the Supabase role and Auth contracts in a fresh PostgreSQL instance.
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-    CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+    CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz,deleted_at timestamptz);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
     $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     GRANT USAGE ON SCHEMA auth TO authenticated;`)
@@ -206,14 +206,22 @@ it('creates isolated immutable demo snapshots and resolves only valid public slu
   const resolve = (slug: string) => db.query<{demo:Record<string,unknown>|null}>('SELECT resolve_demo_link($1) AS demo',[slug])
   await db.exec('SET ROLE anon')
   await expect(db.query(create,[demoAgents[0]])).rejects.toMatchObject({code:'42501'})
+  await expect(db.query('SELECT admin_demo_preview($1)',[demoAgents[0]])).rejects.toMatchObject({code:'42501'})
   const {rows:[{demo}]} = await resolve(slugs[0])
   expect(demo?.name).toBe('Business 0')
-  expect(Object.keys(demo!)).toEqual(expect.arrayContaining(['name','agent','services','hours','faq','timezone','expiresAt']))
-  expect(Object.keys(demo!)).toHaveLength(7)
+  expect(Object.keys(demo!)).toEqual(expect.arrayContaining(['name','agent','services','hours','faq','timezone','expiresAt','mock']))
+  expect(Object.keys(demo!)).toHaveLength(8)
   expect((await resolve(slugs[1])).rows[0].demo?.name).toBe('Business 1')
   expect((await resolve(slugs[2])).rows[0].demo).toBeNull()
   expect((await resolve('unknown')).rows[0].demo).toBeNull()
   await asUser(admin)
+  const {rows:[{preview}]} = await db.query<{preview:Record<string,unknown>}>('SELECT admin_demo_preview($1) AS preview',[demoAgents[1]])
+  expect(preview.name).toBe('Business 1')
+  expect(preview).not.toHaveProperty('slug')
+  await db.query('SELECT admin_set_business_archived($1,true)',[tenants[1].id])
+  expect((await resolve(slugs[1])).rows[0].demo).toBeNull()
+  await db.query('SELECT admin_set_business_archived($1,false)',[tenants[1].id])
+  expect((await resolve(slugs[1])).rows[0].demo?.name).toBe('Business 1')
   await db.query('SELECT revoke_demo_link($1)',[id])
   expect((await resolve(slugs[1])).rows[0].demo).toBeNull()
 })
@@ -350,4 +358,56 @@ it('keeps a browser-observed run and its dependent records private on a webhook 
   await asUser(tenant.user)
   expect((await db.query('SELECT id FROM sessions WHERE id=$1',[observed.id])).rows).toEqual([])
   expect((await db.query('SELECT id FROM leads WHERE session_id=$1',[observed.id])).rows).toEqual([])
+})
+
+it('guards directory and membership changes, scopes access, and audits role changes', async () => {
+  const target=tenants[1].id
+  const assign="SELECT admin_set_business_member($1,'new-client@example.test',$2)"
+  await db.exec('RESET ROLE')
+  await db.query("UPDATE auth.users SET email='new-client@example.test',email_confirmed_at=now() WHERE id=$1",[outsider])
+  await asUser(tenants[1].user)
+  for (const [sql,args] of [
+    ['SELECT admin_business_directory()',[]], ['SELECT admin_business_access($1)',[target]],
+    [assign,[target,'owner']], ['SELECT admin_set_business_archived($1,true)',[target]],
+    ["SELECT admin_delete_business($1,'Fixture')",[target]],
+  ] as const) await expect(db.query(sql,[...args])).rejects.toMatchObject({code:'42501'})
+  await asUser(admin)
+  await expect(db.query(assign,[target,'admin'])).rejects.toThrow(/client role/i)
+  await db.query(assign,[target,'owner'])
+  await db.query(assign,[target,'viewer'])
+  await asUser(outsider)
+  expect((await db.query('SELECT id FROM businesses')).rows).toEqual([{id:target}])
+  expect((await db.query('SELECT role FROM business_members')).rows).toEqual([{role:'viewer'}])
+  await asUser(admin)
+  await db.query('SELECT admin_set_business_member($1,NULL,NULL,$2)',[target,outsider])
+  await asUser(outsider)
+  expect((await db.query('SELECT id FROM businesses')).rows).toEqual([])
+  await db.exec('RESET ROLE')
+  expect((await db.query("SELECT count(*)::integer AS count FROM audit_events WHERE business_id=$1 AND action IN ('set_client_access','revoke_client_access')",[target])).rows)
+    .toEqual([{count:3}])
+})
+
+it('archives reversibly and permanently deletes only an archived dependency-free prospect', async () => {
+  const tenant=tenants[1]
+  const archive='SELECT admin_set_business_archived($1,$2)'
+  const remove='SELECT admin_delete_business($1,$2)'
+  await asUser(admin)
+  await db.query(archive,[tenant.id,true])
+  await expect(db.query(remove,[tenant.id,'Business 1'])).rejects.toThrow(/client history/)
+  await asUser(tenant.user)
+  expect((await db.query('SELECT id FROM sessions')).rows).toEqual([])
+  await asUser(admin)
+  await db.query(archive,[tenant.id,false])
+  await asUser(tenant.user)
+  expect((await db.query('SELECT id FROM sessions')).rows.length).toBeGreaterThan(0)
+  await asUser(admin)
+  const {rows:[{id}]}=await db.query<{id:string}>(save,[null,0,...input])
+  await expect(db.query(remove,[id,'Test shop'])).rejects.toThrow(/archive this business/i)
+  await db.query(archive,[id,true])
+  await expect(db.query(remove,[id,'wrong'])).rejects.toThrow(/exact business name/)
+  await db.query(remove,[id,'Test shop'])
+  await db.exec('RESET ROLE')
+  expect((await db.query('SELECT id FROM businesses WHERE id=$1',[id])).rows).toEqual([])
+  expect((await db.query("SELECT action FROM audit_events WHERE metadata->>'deleted_business_id'=$1 ORDER BY action",[id])).rows)
+    .toEqual(['archive_business','delete_business','save_profile'].map(action=>({action})))
 })

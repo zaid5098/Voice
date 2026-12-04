@@ -17,12 +17,13 @@ export interface Context {
   personality: Personality
   mode: Pipeline
   configuration: string | null
+  runtime?: 'live' | 'simulation'
 }
 
 export function draft(c: Context) {
   const values: Record<string,unknown> = {
     agent_name: 'Alex', business_name: c.facts.name, mode: c.environment,
-    voice_runtime: 'live', timezone: c.facts.timezone, services: c.facts.services,
+    voice_runtime: c.runtime ?? 'live', timezone: c.facts.timezone, services: c.facts.services,
     business_hours: c.facts.business_hours, faq: c.facts.faq, personality: c.personality,
     allowed_capabilities: c.environment === 'demo' ? ['faq','simulated_booking','simulated_lead'] : ['faq'],
   }
@@ -64,7 +65,7 @@ export function workflowId(value: unknown): number {
 }
 
 // This transport is only constructed with server-owned credentials. The Edge
-// entry point selects the mock unconditionally during this phase.
+// entry point uses a private QA mock while provider access is gated.
 export function dograhCloud(key: string, send: typeof fetch = fetch): Provider {
   if (!key.trim()) throw new Error('Missing backend Dograh credential.')
   async function request(path: string, method = 'GET', body?: unknown) {

@@ -1,4 +1,6 @@
-import { AudioLines, ArrowRight, Building2, LogOut, Plus, Radio, ShieldCheck } from 'lucide-react'
+import { AdminBusinesses } from './AdminBusinesses'
+import { BusinessAccess } from './BusinessAccess'
+import { AudioLines, Building2, LayoutDashboard, LogOut, Radio, ShieldCheck } from 'lucide-react'
 import { ForgotPassword, Login, ResetPassword, resetPath } from './AuthPages'
 import { FaqFields, HoursFields, ServicesFields, TimezoneField } from './ProfileFields'
 import { profileDetails, weekdays } from './profileData'
@@ -6,17 +8,17 @@ import type { ProfileFaq, ProfileService } from './profileData'
 import { ClientPortal } from './ClientPortal'
 import { AdminDemos, PersonalizedDemo } from './PersonalizedDemos'
 import { AgentManagement } from './AgentManagement'
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router'
+import { createBrowserRouter, RouterProvider, Link, NavLink, Navigate, Outlet, Route, Routes, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { ProspectStatus, ClientStatus } from './domain'
 
+const WorkspaceEdits=createContext<(dirty:boolean)=>void>(()=>{})
 const db = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, {
   auth:{detectSessionInUrl:url=>url.pathname.replace(/\/$/,'')!==resetPath},
 })
-type BusinessRow = { id: string; name: string }
 type Revision = {
   revision: number
   status: 'draft' | 'reviewed' | 'retired'
@@ -57,43 +59,32 @@ async function readAccess() {
   return { admin: admin === true, member: memberships.data.length > 0 }
 }
 
-async function listBusinesses(): Promise<BusinessRow[]> {
-  const { data, error } = await db.rpc('admin_businesses')
-  if (error) throw error
-  return data
-}
-
-function Businesses() {
-  const { value, error } = useResource(listBusinesses)
-  return <>
-    <header className="page-heading heading-actions">
-      <div><h1>Businesses</h1><p>Manage business profiles and review their latest revisions.</p></div>
-      <Link className="button primary" to="/admin/businesses/new"><Plus size={17} aria-hidden="true" /> Create business profile</Link>
-    </header>
-    <section className="panel registry" aria-labelledby="business-directory">
-      <div className="section-heading"><h2 id="business-directory">Business directory</h2>
-        {value && <span className="muted">{value.length} {value.length===1 ? 'business' : 'businesses'}</span>}
-      </div>
-      {error ? <p className="feedback error margin-inset" role="alert">{error}</p> :
-        !value ? <p className="feedback margin-inset" role="status">Loading businesses…</p> :
-        value.length ? value.map(row=>
-          <Link key={row.id} className="record" to={'/admin/businesses/' + row.id}>
-            <span className="record-icon"><Building2 size={18} aria-hidden="true" /></span>
-            <span className="record-name"><strong>{row.name}</strong></span>
-            <ArrowRight size={17} aria-hidden="true" />
-          </Link>) : <div className="empty-state"><h2>No business profiles yet</h2><p>Create a profile to record services, hours and answers.</p></div>}
-    </section>
-  </>
-}
-
-function ProfileForm({ id, profile, refresh }: { id?: string; profile?: Profile; refresh: (text:string) => void }) {
+function ProfileForm({ id, profile, refresh, onDirty, archived=false }: { id?: string; profile?: Profile; refresh: (text:string) => void; onDirty?:(dirty:boolean)=>void; archived?:boolean }) {
   const navigate = useNavigate()
   const latest = profile?.profiles[0]
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const dirty=useRef(false)
+  const reportDirty=useContext(WorkspaceEdits)
+  useEffect(()=>()=>reportDirty(false),[reportDirty])
+  const submitting=useRef(false)
+  const blocker=useBlocker(({currentLocation,nextLocation})=>
+    (dirty.current || submitting.current) && currentLocation.pathname!==nextLocation.pathname)
+  const currentBlocker=useRef(blocker)
+  useEffect(()=>{currentBlocker.current=blocker},[blocker])
+  function edit(value:boolean) { dirty.current=value;onDirty?.(value);reportDirty(value) }
+  useEffect(()=>{
+    const warn=(event:BeforeUnloadEvent)=>{
+      if (dirty.current || busy) {event.preventDefault();event.returnValue=''}
+    }
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[busy])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy || archived) return
     const data = new FormData(event.currentTarget)
+    submitting.current=true
     setBusy(true)
     setError('')
     try {
@@ -103,14 +94,18 @@ function ProfileForm({ id, profile, refresh }: { id?: string; profile?: Profile;
         ...profileDetails(data), reviewed: data.has('reviewed'),
       })
       if (result.error) throw result.error
+      submitting.current=false
+      if (currentBlocker.current.state==='blocked') currentBlocker.current.reset()
+      edit(false)
       const feedback=data.has('reviewed') ? 'Reviewed revision saved.' : 'Draft revision saved.'
       if (id) refresh(feedback)
       else navigate('/admin/businesses/' + result.data, { replace:true, state:{profileNotice:feedback} })
     } catch (reason) { setError(message(reason)) }
-    finally { setBusy(false) }
+    finally { submitting.current=false; setBusy(false) }
   }
   async function retire() {
-    if (!latest || !window.confirm('Retire this profile revision? Its history will remain available.')) return
+    if (!latest || busy || archived || (dirty.current && !window.confirm('Discard your unsaved changes?')) || !window.confirm('Retire this profile revision? Its history will remain available.')) return
+    submitting.current=true
     setBusy(true)
     setError('')
     try {
@@ -118,26 +113,39 @@ function ProfileForm({ id, profile, refresh }: { id?: string; profile?: Profile;
       if (result.error) throw result.error
       refresh('Profile retired. Its revision history is still available.')
     } catch (reason) { setError(message(reason)) }
-    finally { setBusy(false) }
+    finally { submitting.current=false; setBusy(false) }
   }
-  return <form className="profile-form" onSubmit={submit} aria-busy={busy}>
+  return <form className="profile-form" onSubmit={submit} onInput={()=>edit(true)} aria-busy={busy}>
     <header className="page-heading">
-      <Link className="back" to="/admin">← Businesses</Link>
+      <Link className="back" to="/admin/businesses">← Businesses</Link>
       <h1>{profile?.name ?? 'Create business profile'}</h1>
       {profile && <div className="profile-status">
         <span className="record-status">Prospect · {profile.prospect_status.replaceAll('_',' ')}</span>
         <span className="record-status">Client · {profile.client_status==='none' ? 'No client account' : profile.client_status}</span>
         {latest && <span className="record-status">Revision {latest.revision} · {latest.status}</span>}
       </div>}
+      {profile && <nav className="profile-jumps" aria-label="Business profile sections">
+        <a href="#business-services">Services</a><a href="#business-workflows">Workflows</a>
+        <a href="#business-access">Client access</a><a href="#business-history">Revision history</a>
+      </nav>}
     </header>
+    {blocker.state==='blocked' && <section className="panel section profile-form" role="alert">
+      <h2>{busy ? 'Saving changes' : 'You have unsaved changes'}</h2>
+      <div className="action-row">
+        <button className="button secondary" type="button" onClick={()=>blocker.reset()}>Stay on this page</button>
+        <button className="button danger" type="button" disabled={busy} onClick={()=>{edit(false);blocker.proceed()}}>Discard changes and leave</button>
+      </div>
+    </section>}
+    {archived && <p className="feedback">This business is archived. Restore it to edit the profile.</p>}
+    <fieldset className="profile-form" disabled={archived || busy}>
     <section className="panel section profile-form">
       <h2>Business details</h2>
-      <label>Business name<input name="name" required maxLength={160} defaultValue={profile?.name} /></label>
-      <TimezoneField initial={profile?.timezone ?? 'America/Chicago'} />
+      <label>Business name<input name="name" required maxLength={160} defaultValue={profile?.name} placeholder="e.g. Business name" /></label>
+      <TimezoneField initial={profile?.timezone ?? ''} onEdit={()=>edit(true)} disabled={archived || busy} />
     </section>
-    <ServicesFields services={latest?.services ?? []} />
+    <ServicesFields services={latest?.services ?? []} onEdit={()=>edit(true)} />
     <HoursFields hours={latest?.business_hours ?? {}} />
-    <FaqFields faq={latest?.faq ?? []} />
+    <FaqFields faq={latest?.faq ?? []} onEdit={()=>edit(true)} />
     <section className="panel section profile-form">
       <h2>Save revision</h2>
       <label className="review-check"><input type="checkbox" name="reviewed" /> I have reviewed this revision</label>
@@ -148,12 +156,13 @@ function ProfileForm({ id, profile, refresh }: { id?: string; profile?: Profile;
         {latest && latest.status!=='retired' && <button type="button" className="button secondary" disabled={busy} onClick={retire}>Retire profile</button>}
       </div>
     </section>
+    </fieldset>
   </form>
 }
 
 function RevisionHistory({ revisions }: {revisions:Revision[]}) {
   if (!revisions.length) return null
-  return <section className="panel section profile-form">
+  return <section className="panel section profile-form" id="business-history">
     <h2>Revision history</h2>
     {revisions.map(p=><details className="history-entry" key={p.revision}>
       <summary>Revision {p.revision} · {p.status}</summary>
@@ -170,7 +179,7 @@ function RevisionHistory({ revisions }: {revisions:Revision[]}) {
   </section>
 }
 
-function ProductionControls({id,profile,refresh}:{id:string;profile:Profile;refresh:(text:string)=>void}) {
+function ProductionControls({id,profile,refresh,dirty}:{id:string;profile:Profile;refresh:(text:string)=>void;dirty:boolean}) {
   const [busy,setBusy]=useState(false)
   const [note,setNote]=useState('')
   const [costs,setCosts]=useState<{currency:string;estimated:number|null;reconciled:number|null}[]>()
@@ -197,7 +206,7 @@ function ProductionControls({id,profile,refresh}:{id:string;profile:Profile;refr
   return <section className="panel section profile-form">
     <h2>Pilot and production usage</h2>
     {profile.client_status==='none' && profile.prospect_status!=='archived' &&
-      <button className="button primary" disabled={busy} onClick={convert}>Convert to pilot</button>}
+      <button className="button primary" disabled={busy || dirty} onClick={convert}>Convert to pilot</button>}
     <button className="button secondary" disabled={busy} onClick={usage}>Load production costs</button>
     {costs && (costs.length ? <ul className="rows">{costs.map(cost=><li key={cost.currency}>
       {cost.currency}<span>Estimated {cost.estimated ?? 'unavailable'} · Reconciled {cost.reconciled ?? 'unavailable'}</span>
@@ -213,13 +222,15 @@ function ExistingProfile({ id, refresh }: { id: string; refresh: (text:string) =
     return result.data
   })
   const { value, error } = useResource(load)
+  const [dirty,setDirty]=useState(false)
   if (error) return <p className="feedback error" role="alert">{error}</p>
   if (value === undefined) return <p className="feedback" role="status">Loading profile…</p>
   if (!value) return <section className="panel empty-state"><h1>Business unavailable</h1><Link className="back" to="/admin">Back to businesses</Link></section>
   return <>
-    <ProfileForm id={id} profile={value} refresh={refresh} />
-    <ProductionControls id={id} profile={value} refresh={refresh} />
-    <AgentManagement db={db} business={id} reviewed={value.profiles[0]?.status==='reviewed'} />
+    <ProfileForm id={id} profile={value} refresh={refresh} onDirty={setDirty} archived={value.prospect_status==='archived'} />
+    <ProductionControls id={id} profile={value} refresh={refresh} dirty={dirty} />
+    <AgentManagement db={db} business={id} reviewed={value.profiles[0]?.status==='reviewed'} archived={value.prospect_status==='archived'} />
+    <BusinessAccess db={db} id={id} name={value.name} archived={value.prospect_status==='archived'} client={value.client_status} dirty={dirty} refresh={refresh} />
     <RevisionHistory revisions={value.profiles} />
   </>
 }
@@ -244,10 +255,12 @@ function BusinessProfile({id}:{id?:string}) {
 
 function Workspace() {
   const { value: access, error } = useResource(readAccess)
-  const businessesRoute=useMatch('/admin/businesses/*')
+  const hasEdits=useRef(false)
+  const [reportDirty]=useState(()=>(value:boolean)=>{hasEdits.current=value})
   const [signoutError, setSignoutError] = useState('')
   const [signingOut,setSigningOut] = useState(false)
   async function signOut() {
+    if (hasEdits.current && !window.confirm('Discard unsaved changes and sign out?')) return
     setSigningOut(true)
     setSignoutError('')
     try {
@@ -256,7 +269,7 @@ function Workspace() {
     } catch { setSignoutError('Could not sign out. Please try again.') }
     finally { setSigningOut(false) }
   }
-  return <div className="workspace">
+  return <WorkspaceEdits.Provider value={reportDirty}><div className="workspace">
     <a className="skip" href="#main">Skip to content</a>
     <aside className="sidebar">
       <Link to={access?.admin ? '/admin' : '/portal'} className="brand">
@@ -265,7 +278,8 @@ function Workspace() {
       </Link>
       <nav className="sidebar-links" aria-label="Workspace">
         {access?.admin && <>
-          <NavLink to="/admin" end className={businessesRoute ? "active" : undefined}><Building2 size={18} aria-hidden="true" /> Businesses</NavLink>
+          <NavLink to="/admin" end><LayoutDashboard size={18} aria-hidden="true" /> Overview</NavLink>
+          <NavLink to="/admin/businesses"><Building2 size={18} aria-hidden="true" /> Businesses</NavLink>
           <NavLink to="/admin/demos"><Radio size={18} aria-hidden="true" /> Demos</NavLink>
         </>}
         {access?.member && <NavLink to="/portal"><ShieldCheck size={18} aria-hidden="true" /> Client portal</NavLink>}
@@ -277,12 +291,14 @@ function Workspace() {
         <button className="button subtle" disabled={signingOut} onClick={signOut}><LogOut size={16} aria-hidden="true" />{signingOut ? 'Signing out…':'Sign out'}</button>
       </header>
       <main id="main" className="main-content" tabIndex={-1}>
+        {import.meta.env.DEV && import.meta.env.VITE_VOICE_QA==='true' && <p className="feedback qa-label">Local QA · fictional test records</p>}
         {signoutError && <p className="feedback error" role="alert">{signoutError}</p>}
         {error ? <p className="feedback error" role="alert">Unable to verify your workspace access. {error}</p> :
           !access ? <p className="feedback" role="status">Checking access…</p> :
           <Routes>
             <Route path="/admin" element={access.admin ? <Outlet /> : <p className="feedback">Agency administrator access required.</p>}>
-              <Route index element={<Businesses />} />
+              <Route index element={<AdminBusinesses key="overview" db={db} overview />} />
+              <Route path="businesses" element={<AdminBusinesses key="directory" db={db} overview={false} />} />
               <Route path="businesses/:id" element={<BusinessEditor />} />
               <Route path="demos" element={<AdminDemos db={db} />} />
             </Route>
@@ -291,17 +307,16 @@ function Workspace() {
           </Routes>}
       </main>
     </div>
-  </div>
+  </div></WorkspaceEdits.Provider>
 }
 
-export default function AuthenticatedApp() {
+function AuthenticatedApp() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   useEffect(() => {
     const { data } = db.auth.onAuthStateChange((_event, next) => setSession(next))
     return () => data.subscription.unsubscribe()
   }, [])
-  return <BrowserRouter>
-    <Routes>
+  return <Routes>
       <Route path="/demo/:slug" element={<main className="standalone"><PersonalizedDemo db={db} /></main>} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path={resetPath} element={<ResetPassword />} />
@@ -310,6 +325,8 @@ export default function AuthenticatedApp() {
           <Route path="/login" element={<Login db={db} />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>} />
-    </Routes>
-  </BrowserRouter>
+  </Routes>
 }
+
+const router=createBrowserRouter([{path:'*',element:<AuthenticatedApp />}])
+export default function WorkspaceApp() { return <RouterProvider router={router} /> }

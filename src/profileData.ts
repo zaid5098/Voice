@@ -1,3 +1,5 @@
+import { ianaZones, usTimezones } from './ianaZones'
+
 export const weekdays = [
   ['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'],
   ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday'],
@@ -8,6 +10,8 @@ export type ProfileFaq = { question: string; answer: string }
 
 export function profileDetails(data: FormData) {
   const get = (field: string) => String(data.get(field) ?? '').trim()
+  if (!get('name')) throw new Error('Enter the business name.')
+  if (!get('zone')) throw new Error('Choose a timezone from the results.')
   const services = data.getAll('service-id').map((id): ProfileService => {
     const name = get('service-name-' + id)
     const duration = get('service-duration-' + id)
@@ -22,6 +26,7 @@ export function profileDetails(data: FormData) {
     const value = get('hours-' + day)
     return value ? [[day,value]] : []
   }))
+  if (new TextEncoder().encode(JSON.stringify(hours)).length>3900) throw new Error('Business hours are too long. Shorten your descriptions.')
   const faq = data.getAll('faq-id').map(id => {
     const question = get('faq-question-' + id)
     const answer = get('faq-answer-' + id)
@@ -34,8 +39,7 @@ export function profileDetails(data: FormData) {
 const usZones = ['America/New_York','America/Chicago','America/Denver','America/Phoenix',
   'America/Los_Angeles','America/Anchorage','Pacific/Honolulu','America/Detroit',
   'America/Indiana/Indianapolis','America/Boise','America/Juneau']
-const supportedZones = Intl.supportedValuesOf?.('timeZone') ?? []
-const zones = [...new Set([...usZones,'UTC',...supportedZones])]
+const zones = [...new Set([...usZones,...usTimezones,'Etc/UTC',...ianaZones])]
 const searchText = (value:string) => value.toLowerCase().replace(/[_/]+/g,' ')
 const regionalLabels: Record<string,string> = {
   'America/New_York':'Eastern', 'America/Chicago':'Central', 'America/Denver':'Mountain',
@@ -43,10 +47,10 @@ const regionalLabels: Record<string,string> = {
   'Pacific/Honolulu':'Hawaii',
 }
 export function timezoneLabel(zone:string) {
-  return regionalLabels[zone] ? regionalLabels[zone] + ' · ' + zone : zone
+  return regionalLabels[zone] ? regionalLabels[zone] + ' · ' + zone.replaceAll('_',' ') : zone.replaceAll('_',' ')
 }
 
 export function findTimezones(query:string, selected:string) {
   const terms = searchText(query).trim().split(/\s+/)
-  return [...new Set([...zones, selected])].filter(zone => terms.every(term => searchText(timezoneLabel(zone)).includes(term)))
+  return [...new Set([...zones, ...(selected ? [selected] : [])])].filter(zone => terms.every(term => searchText(timezoneLabel(zone)).includes(term)))
 }
