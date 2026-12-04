@@ -41,6 +41,8 @@ type Usage = {
 
 export function AdminDemos({db}: {db:SupabaseClient}) {
   const [usage,setUsage] = useState<Usage>()
+  const [usageState,setUsageState] = useState<'loading'|'ready'|'restricted'|'failed'>('loading')
+  const [catalogError,setCatalogError] = useState('')
   const [attempt,setAttempt] = useState<{link:string;id:string}>()
   const [catalog,setCatalog] = useState<Catalog>()
   const [agent,setAgent] = useState('')
@@ -52,12 +54,16 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
   useEffect(() => {
     let current = true
     void db.rpc('admin_demo_catalog').then(({data,error}) => {
-      if (current && error) setNotice(error.message)
-      else if (current) setCatalog(data)
+      if (!current) return
+      if (error) { setCatalog(undefined); setCatalogError('Could not load the demo catalog.') }
+      else { setCatalog(data); setCatalogError('') }
     })
     void db.rpc('admin_demo_usage').then(({data,error}) => {
-      if (current && error) setNotice(error.message)
-      else if (current) setUsage(data)
+      if (!current) return
+      if (error) {
+        setUsage(undefined)
+        setUsageState(error.code==='42501' ? 'restricted' : 'failed')
+      } else { setUsage(data); setUsageState('ready') }
     })
     return () => { current = false }
   },[db,version])
@@ -83,6 +89,7 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
       const {data,error} = await db.rpc('admin_demo_usage',{
         action, link:mockLink ?? null, request_id:request?.id ?? (action==='end' ? usage?.active?.id : null),
       })
+      if (error?.code==='42501') { setUsage(undefined); setUsageState('restricted'); return }
       if (error) throw new Error(error.message)
       if (request) setAttempt(undefined)
       if (data.error) { setNotice(data.error); reload(v=>v+1) }
@@ -95,7 +102,12 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
     <section className="panel section profile-form">
       <h1>Personalized demos</h1>
       <p>Share a reviewed business profile. Live calls are disabled.</p>
-      {!catalog && !notice && <p role="status">Loading demo agents…</p>}
+      {catalogError && <div className="profile-form">
+        <p role="alert" className="feedback error">{catalogError}</p>
+        <button className="button secondary" onClick={()=>reload(v=>v+1)}>Retry loading demos</button>
+      </div>}
+      {!catalog && !catalogError && <p role="status" className="feedback">Loading demo agents…</p>}
+      {catalog?.agents.length===0 && <p className="muted">Published demo workflows will appear here when they are available.</p>}
       <label>Published demo agent
         <select value={agent} onChange={e=>{setAgent(e.target.value);setSource('')}}>
           <option value="">Choose an agent</option>
@@ -135,6 +147,12 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
     <section className="panel section profile-form">
       <h2>Demo spending and release checks</h2>
       <p>Live calls are disabled. Eligibility, all-in pricing, Cloud widget behavior and upstream spending controls still require verification.</p>
+      {usageState==='loading' && <p className="feedback" role="status">Checking usage controls…</p>}
+      {usageState==='restricted' && <p className="feedback" role="status">QA usage controls are restricted in this workspace. You can still manage demo links.</p>}
+      {usageState==='failed' && <div className="profile-form">
+        <p className="feedback error" role="alert">Could not load the demo usage controls.</p>
+        <button className="button secondary" onClick={()=>reload(v=>v+1)}>Retry usage check</button>
+      </div>}
       {usage && <>
         <p>Mock ledger · ₹{(usage.spentPaise/100).toFixed(2)} settled · ₹{(usage.reservedPaise/100).toFixed(2)} reserved · ₹{usage.limitPaise/100} ceiling · {usage.sessions} sessions</p>
         <p role="status">{usage.stopped ? 'Emergency stop active.' : 'Mock starts allowed.'}

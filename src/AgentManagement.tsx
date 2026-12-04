@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FunctionsFetchError } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Agent = {id:string; environment:string; provider_agent_ref:string; provider_published_revision:string|null;
@@ -9,12 +10,16 @@ async function invoke(db: SupabaseClient, body: Record<string,unknown>) {
   const {data,error} = await db.functions.invoke('agent-management',{body})
   if (error) {
     const payload = await error.context?.json?.().catch(() => null)
-    throw Object.assign(new Error(payload?.error || error.message), { retryable: payload?.needsReconciliation !== false })
+    const unavailable = error instanceof FunctionsFetchError || error.context?.status===404 || error.context?.status>=500
+    const message = unavailable ? 'The workflow service is disabled or unreachable. Actions require the agent-management Edge Function.' :
+      error.context?.status===401 || error.context?.status===403 ? 'Workflow access could not be authorized.' :
+        payload?.error || 'The workflow request failed.'
+    throw Object.assign(new Error(message), { unavailable, retryable: payload?.needsReconciliation !== false })
   }
   return data
 }
 
-export function AgentManagement({db,business}:{db:SupabaseClient;business:string}) {
+export function AgentManagement({db,business,reviewed}:{db:SupabaseClient;business:string;reviewed:boolean}) {
   const [catalog,setCatalog] = useState<Result>()
   const [agent,setAgent] = useState('')
   const [environment,setEnvironment] = useState('demo')
@@ -24,16 +29,20 @@ export function AgentManagement({db,business}:{db:SupabaseClient;business:string
   const [workflow,setWorkflow] = useState('')
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState('')
+  const [failure,setFailure] = useState('')
+  const [catalogError,setCatalogError] = useState('')
   const [reload,setReload] = useState(0)
   const [retry,setRetry] = useState<{body:string;key:string}>()
   useEffect(() => {
     let active = true
     invoke(db,{action:'list',business}).then((list:Result) => {
-      if (active) { setCatalog(list); setPersonality(list.personality) }
-    }).catch(e => { if (active) setStatus(e.message) })
+      if (active) { setCatalog(list); setCatalogError(''); setPersonality(list.personality) }
+    }).catch(e => { if (active) { setCatalog(undefined); setCatalogError(e.message) } })
     return () => { active=false }
   },[db,business,reload])
   const agents = catalog?.agents.filter(a => a.environment===environment) ?? []
+  const selected = agents.some(a=>a.id===agent)
+  const linkValid = /^[1-9][0-9]*$/.test(workflow) && Number.isSafeInteger(Number(workflow))
   function selectAgent(id:string) {
     setAgent(id)
     const selected = agents.find(a => a.id===id)
@@ -49,6 +58,8 @@ export function AgentManagement({db,business}:{db:SupabaseClient;business:string
     const key = retry?.body===body ? retry.key : crypto.randomUUID()
     setRetry({body,key})
     setBusy(true)
+    setStatus('')
+    setFailure('')
     try {
       const result = await invoke(db,{...command,key})
       setStatus(`Workflow ${result.workflow} · ${result.status}, version ${result.version}.`)
@@ -57,14 +68,23 @@ export function AgentManagement({db,business}:{db:SupabaseClient;business:string
       setRetry(undefined)
     } catch (e) {
       if (e instanceof Error && 'retryable' in e && !e.retryable) setRetry(undefined)
-      setStatus(e instanceof Error ? e.message : 'Request failed.')
+      if (e instanceof Error && 'unavailable' in e && e.unavailable) {
+        setCatalog(undefined)
+        setCatalogError(e.message)
+      } else setFailure(e instanceof Error ? e.message : 'Request failed.')
     }
     finally { setBusy(false) }
   }
   return <section className="panel section profile-form">
-    <h2>{catalog?.cloudReadonly ? 'Dograh workflow management' : 'Mock workflow management'}</h2>
-    <p>{catalog?.cloudReadonly ? 'Cloud access is read-only. Link or refresh an existing workflow.' : 'Uses the latest reviewed business profile. Publishing affects the local mock only.'}</p>
-    <fieldset disabled={busy || !catalog} className="profile-form">
+    <h2>Workflow management</h2>
+    {catalogError ? <div className="profile-form">
+      <p className="feedback" role="status">{catalogError}</p>
+      <button className="button secondary" onClick={()=>{setCatalogError('');setReload(n=>n+1)}}>Check availability</button>
+    </div> : !catalog ? <p className="feedback" role="status">Checking workflow availability…</p> :
+      <p className="muted">{catalog.cloudReadonly ? 'Dograh Cloud is read-only. Only linking and refresh are available.' : 'Workflow changes apply to the QA mock.'}</p>}
+    {!reviewed && <p className="muted">Save a reviewed profile revision to enable workflow actions.</p>}
+    {catalog && !selected && <p className="muted">{agents.length ? 'Choose a workflow to enable actions for that workflow.' : 'No workflows are mapped to this environment.'}</p>}
+    <fieldset disabled={busy || !catalog || !reviewed} className="profile-form" aria-label="Workflow actions">
       <label>Environment<select value={environment} onChange={e=>{setEnvironment(e.target.value); selectAgent('')}}>
         <option value="demo">Demo</option><option value="production">Production configuration</option></select></label>
       <label>Workflow<select value={agent} onChange={e=>selectAgent(e.target.value)}><option value="">Choose a workflow</option>
@@ -75,10 +95,11 @@ export function AgentManagement({db,business}:{db:SupabaseClient;business:string
         <option value="realtime">Native Live API</option><option value="pipeline">Modular STT–LLM–TTS</option></select></label>
       <label>Model configuration UUID (optional)<input value={configuration} onChange={e=>setConfiguration(e.target.value)} /></label>
       <div className="choices">{[['create','Create from template'],['duplicate','Duplicate'],['update','Save draft'],['publish','Publish saved draft'],['refresh','Refresh status']].map(([action,label])=>
-        <button className="button secondary" key={action} disabled={(action!=='create' && !agent) || (catalog?.cloudReadonly && action!=='refresh')} onClick={()=>run(action)}>{label}</button>)}</div>
+        <button className="button secondary" key={action} disabled={(action!=='create' && !selected) || (catalog?.cloudReadonly && action!=='refresh')} onClick={()=>run(action)}>{label}</button>)}</div>
       <label>Unmapped workflow ID<input type="number" min="1" value={workflow} onChange={e=>setWorkflow(e.target.value)} /></label>
-      <button className="button secondary" disabled={!workflow} onClick={()=>run('link')}>Link existing workflow</button>
+      <button className="button secondary" disabled={!linkValid} onClick={()=>run('link')}>Link existing workflow</button>
     </fieldset>
-    <p role="status">{status || (!catalog ? 'Loading workflow settings…' : '')}</p>
+    {failure && <p className="feedback error" role="alert">{failure}</p>}
+    {status && <p className="feedback success" role="status">{status}</p>}
   </section>
 }
