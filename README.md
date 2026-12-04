@@ -85,3 +85,9 @@ The proposed targets are Netlify Free for static files and Supabase Free for Aut
 Cloud ingestion is disabled. After a separately authorized integration, an operator with trusted provider records can resubmit the known workflow and run IDs through the authenticated receiver. A 204 means the verified run was recorded or already present. For a 425, wait for provider completion. For a 503, check provider availability, database health and possible source conflicts before retrying.
 
 The receiver checks up to three pages of 100 runs in the current active mapping. There is no scheduled backfill, delivery-gap alert or durable retry queue. Unknown IDs, older runs, moved mappings and runs displaced during pagination can remain absent. A 404 leaves the report incomplete. Track unresolved IDs privately and reconcile against provider records. Keep conflicting browser records out of client reports. A bearer credential proves possession and can be replayed. Duplicate records are suppressed, but repeat verification requests still consume API capacity. Verify rotation, delivery retries, rate limits and recovery coverage before relying on reports for a pilot.
+
+## Password recovery
+
+The sign-in page links to **Forgot password**. For each approved frontend origin, add its exact `/reset-password` URL to **Authentication → URL Configuration → Redirect URLs** in that Supabase project. For local QA with the default Vite URL, use `http://localhost:5173/reset-password`. Use the exact deployed HTTPS origin when approving the hosted update.
+
+Keep the reset email template's Supabase confirmation link (`{{ .ConfirmationURL }}`). Request a link, open it in the same browser profile and enter the new password twice. Recovery uses PKCE, so switching browsers or clearing site storage before opening the link requires a new request. This setup is independent of the existing administrator magic-link flow.

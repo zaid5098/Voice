@@ -100,8 +100,8 @@ function Report({db,tenant,section}:{db:SupabaseClient;tenant:Tenant;section:str
       <label>Through (UTC)<input type="date" value={to} onChange={e=>{setTo(e.target.value);reset()}} /></label>
     </div>
     <p className="muted">Displayed times use {tenant.timezone}.</p>
-    {invalid ? <p role="alert">Select an end date on or after the start date.</p> : error ? <p role="alert">{error}</p> :
-      result ? <ReportResults result={result} timezone={tenant.timezone} /> : <p role="status">Loading activity…</p>}
+    {invalid ? <p role="alert">Select an end date on or after the start date.</p> : error ? <p className="feedback error" role="alert">{error}</p> :
+      result ? <ReportResults result={result} timezone={tenant.timezone} /> : <p className="feedback" role="status">Loading activity…</p>}
     {result && result.kind!=='metrics' && <div className="choices">
       <button className="button secondary" disabled={page===0} onClick={()=>reset(page-1)}>Previous</button>
       <button className="button secondary" disabled={result.rows.length<=pageSize} onClick={()=>reset(page+1)}>Next</button>
@@ -124,7 +124,7 @@ export function ClientPortal({db}:{db:SupabaseClient}) {
   const tenant=businesses?.find(b=>b.id===selected) ?? businesses?.[0]
   return <>
     <h1>Client portal</h1>
-    {error ? <p role="alert">Could not load businesses.</p> : !businesses ? <p role="status">Loading businesses…</p> :
+    {error ? <p className="feedback error" role="alert">Could not load businesses.</p> : !businesses ? <p className="feedback" role="status">Loading businesses…</p> :
       !tenant ? <p>No active business membership.</p> : <>
         <nav className="choices" aria-label="Client reports">{sections.map(([key,label])=>
           <NavLink className="button secondary" end key={key} to={key?'/portal/'+key:'/portal'}>{label}</NavLink>)}</nav>
