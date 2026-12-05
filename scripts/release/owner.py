@@ -153,6 +153,13 @@ def main():
     info = netlify(site_path)
     require(info["id"] == site and info["ssl_url"] == url, "Unexpected Netlify target")
     current = info["published_deploy"]["id"]
+    base = cfg["previous_commit"]
+    require(re.fullmatch("[a-f0-9]{40}", base), "Identify the verified published commit")
+    old_paths = run("git", "ls-tree", "-r", "--name-only", base, "supabase/migrations").splitlines()
+    old_versions = [Path(p).name.split("_")[0] for p in old_paths]
+    applied_count = len(versions) - len(pending)
+    require(old_versions and versions[:len(old_versions)] == old_versions and
+            applied_count >= len(old_versions), "Database is behind the rehearsed baseline")
     if args.action == "rollback":
         record = json.loads(receipt.read_text())
         require(record["site"] == site and record["published"] == current and
@@ -185,23 +192,28 @@ def main():
         with zipfile.ZipFile(bundle) as site_zip:
             html_hash = hashlib.sha256(site_zip.read("index.html")).hexdigest()
         confirm(cfg, sha, "release")
-        if pending:
-            subprocess.run(["supabase", "db", "push", "--skip-vault", "--remote=" + uri, "--yes"], check=True)
-        history(uri, versions, complete=True)
-        subprocess.run(verify, check=True)
-        require(netlify(site_path)["published_deploy"]["id"] == current, "Site changed during migration")
-        deploy = netlify(site_path + "/deploys", "POST", bundle.read_bytes())
-        record = dict(site=site, previous=current, published=deploy["id"], index_sha256=html_hash)
-        receipt.write_text(json.dumps(record))
-        for _ in range(60):
-            status = netlify("deploys/" + deploy["id"])["state"]
-            if status == "ready":
-                break
-            require(status != "error", "Deployment failed; inspect Netlify")
-            time.sleep(5)
-        require(status == "ready", "Deployment readiness timed out")
-        require(netlify(site_path)["published_deploy"]["id"] == deploy["id"], "Publication unconfirmed")
-        health(url, html_hash)
+        complete_release(uri, versions, pending, verify, site, current, bundle, receipt, url, html_hash)
+
+
+def complete_release(uri, versions, pending, verify, site, current, bundle, receipt, url, html_hash):
+    site_path = "sites/" + site
+    if pending:
+        subprocess.run(["supabase", "db", "push", "--skip-vault", "--remote=" + uri, "--yes"], check=True)
+    history(uri, versions, complete=True)
+    subprocess.run(verify, check=True)
+    require(netlify(site_path)["published_deploy"]["id"] == current, "Site changed during migration")
+    deploy = netlify(site_path + "/deploys", "POST", bundle.read_bytes())
+    record = dict(site=site, previous=current, published=deploy["id"], index_sha256=html_hash)
+    receipt.write_text(json.dumps(record))
+    for _ in range(60):
+        status = netlify("deploys/" + deploy["id"])["state"]
+        if status == "ready":
+            break
+        require(status != "error", "Deployment failed; inspect Netlify")
+        time.sleep(5)
+    require(status == "ready", "Deployment readiness timed out")
+    require(netlify(site_path)["published_deploy"]["id"] == deploy["id"], "Publication unconfirmed")
+    health(url, html_hash)
 
 
 def confirm(cfg, sha, action):

@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 env:
   BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+  COMPATIBILITY_BASE: ${{ vars.PUBLISHED_COMMIT || github.event.pull_request.base.sha || github.event.before }}
 jobs:
   quality:
     runs-on: ubuntu-24.04
@@ -79,7 +80,7 @@ jobs:
           npm ci --prefix scripts/toolchain
           echo "$PWD/scripts/toolchain/node_modules/.bin" >> "$GITHUB_PATH"
           npx --no-install playwright-core install --with-deps chromium
-      - run: scripts/disposable-ci.sh "${{ matrix.mode }}" "$BASE_COMMIT"
+      - run: scripts/disposable-ci.sh "${{ matrix.mode }}" "$COMPATIBILITY_BASE"
   readiness:
     if: always()
     needs: [quality, database]

@@ -23,7 +23,7 @@ with zipfile.ZipFile(out / "site.zip", "w", zipfile.ZIP_DEFLATED) as bundle:
 key = os.getenv("VITE_SUPABASE_PUBLISHABLE_KEY", "")
 (out / "manifest.json").write_text(json.dumps({
     "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-    "base": os.getenv("BASE_COMMIT", ""),
+    "base": os.getenv("COMPATIBILITY_BASE", ""),
     "supabase_url": os.getenv("VITE_SUPABASE_URL", ""),
     "public_key_sha256": hashlib.sha256(key.encode()).hexdigest(),
     "site_sha256": hashlib.sha256((out / "site.zip").read_bytes()).hexdigest()

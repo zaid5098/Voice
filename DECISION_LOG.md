@@ -109,3 +109,5 @@ All 37 automated tests, lint, type-check, the configured frontend build and both
 ## 2026-12-05 · Phase 10
 
 Adopt read-only GitHub CI and ephemeral local staging. Test both a fresh install and the previous frontend on an incrementally upgraded, QA-restricted database. Keep approval and hosted credentials on a designated owner machine. Bind frontend artifacts to the tested main push, public build settings and prior published baseline. Verify database history, backup readability, RLS and revoked access before publication. Roll back the frontend independently and recover database changes through reviewed forward migrations.
+
+A public PUBLISHED_COMMIT variable can identify the actual deployed baseline across multiple main pushes. The release rejects a database behind that baseline or a packaged frontend tested against a different revision.

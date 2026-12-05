@@ -12,6 +12,8 @@ cleanup() {
 }
 trap cleanup EXIT
 if [[ $mode == upgrade ]]; then
+  base=$(git rev-parse --verify --end-of-options "$base^{commit}")
+  git merge-base --is-ancestor "$base" HEAD
   git archive "$base" | tar -x -C "$stage"
   (cd "$stage" && npm ci)
 else
