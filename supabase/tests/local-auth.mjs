@@ -1,4 +1,6 @@
 // Run against a disposable local CLI stack. Credentials stay in this process.
+import process from 'node:process'
+import { cpSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import console from "node:console"
 import { URL } from "node:url"
@@ -49,6 +51,11 @@ try {
     members.push(member)
     await ok(backend.from('businesses').update({ client_status: 'pilot' }).eq('id', id))
     await ok(backend.from('business_members').insert({ user_id: member.id, business_id: id, role: 'viewer' }))
+  }
+  if (process.env.VOICE_UPGRADE_MIGRATIONS) {
+    cpSync(process.env.VOICE_UPGRADE_MIGRATIONS, 'supabase/migrations', { recursive: true })
+    execFileSync('supabase', ['migration', 'up', '--local'], { stdio: 'inherit' })
+    assert.equal(await ok(admin.session.rpc('workspace_is_admin')), true)
   }
   for (const [index, member] of members.entries()) {
     const id = businesses[index]

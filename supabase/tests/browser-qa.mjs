@@ -228,10 +228,14 @@ async function run() {
     await button(page,'Copy URL').click()
     await page.getByText('Link copied.').waitFor()
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),demo)
-    await button(page,'Reserve mock session').click()
-    await page.getByText(/Mock slot reserved until/).waitFor()
-    await button(page,'End mock session').click()
-    await page.getByText(/Mock slot reserved until/).waitFor({state:'hidden'})
+    if (process.env.VOICE_RESTRICTED_QA) {
+      await page.getByText(/QA usage controls are restricted/).waitFor()
+    } else {
+      await button(page,'Reserve mock session').click()
+      await page.getByText(/Mock slot reserved until/).waitFor()
+      await button(page,'End mock session').click()
+      await page.getByText(/Mock slot reserved until/).waitFor({state:'hidden'})
+    }
     const visitor=await openPage(browser)
     await visitor.goto(demo)
     await heading(visitor,'Clearview Auto Detailing').waitFor()

@@ -7,3 +7,5 @@ coverage/
 *.local
 supabase/.temp/
 supabase/.branches/
+release-artifact/
+__pycache__/

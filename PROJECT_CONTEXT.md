@@ -70,3 +70,7 @@ Use tenant-scoped authorization/RLS, opaque expiring links, immutable approved s
 Prompts 1–7 are implemented for local review. Follow README.md for private QA, mobile setup and the proposed free-tier configuration. The application defaults to disabled voice, workflow management and webhook ingestion. Private QA explicitly selects mock workflow management. See DECISION_LOG.md for verified checks and outstanding release gates.
 
 The owner verified Netlify hosting and hosted Supabase sign-in, password recovery and tenant isolation. The product workspace update adds migrations 008 and 009 for operations and demos. They require separate review before any hosted rollout. Archive suspends access without removing retained records. Eligible permanent deletion retains audit references. The workflow handler currently runs only against an explicit private QA mock. See README.md for browser test setup and the decision log for provider rollout gates.
+
+## Controlled delivery
+
+The owner reports nine migrations applied, the redesigned frontend published on Netlify, and automatic builds, publishing and previews disabled. Hosted Edge Functions remain undeployed and authenticated access to admin_demo_usage remains revoked. Routine staging uses disposable local Supabase and fictional tenants. CI produces a short-lived main artifact. Production changes require a separate owner session. See [release operations](RELEASE.md).
