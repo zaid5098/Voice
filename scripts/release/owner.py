@@ -179,7 +179,8 @@ def main():
         require(manifest["commit"] == sha and manifest["base"] == cfg["previous_commit"] and
                 manifest["site_sha256"] == digest(bundle) and
                 manifest["supabase_url"] == "https://" + ref + ".supabase.co" and
-                manifest["public_key_sha256"] != hashlib.sha256(b"").hexdigest() and
+                manifest["public_key_sha256"] not in {hashlib.sha256(value).hexdigest()
+                    for value in (b"", b"sb_publishable_fictional_ci_only")} and
                 manifest["public_key_sha256"] == cfg["public_key_sha256"], "Artifact targets different release")
         with zipfile.ZipFile(bundle) as site_zip:
             html_hash = hashlib.sha256(site_zip.read("index.html")).hexdigest()
@@ -198,6 +199,7 @@ def main():
                 break
             require(status != "error", "Deployment failed; inspect Netlify")
             time.sleep(5)
+        require(status == "ready", "Deployment readiness timed out")
         require(netlify(site_path)["published_deploy"]["id"] == deploy["id"], "Publication unconfirmed")
         health(url, html_hash)
 

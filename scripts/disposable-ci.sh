@@ -28,7 +28,11 @@ node "$root/supabase/tests/local-auth.mjs"
 if [[ $mode == upgrade ]]; then
   docker exec -i "supabase_db_$id" psql -U postgres -v ON_ERROR_STOP=1 < "$root/scripts/release/verify.sql"
   # Load the baseline Vite app, dependencies and mock handler from the baseline checkout.
-  VOICE_RESTRICTED_QA=1 node "$root/supabase/tests/browser-qa.mjs"
+  browser_suite="$stage/supabase/tests/browser-qa.mjs"
+  # The initial pre-Phase-10 harness expected to be able to reserve QA calls.
+  if ! grep -q VOICE_RESTRICTED_QA "$browser_suite"; then browser_suite="$root/supabase/tests/browser-qa.mjs"; fi
+  VOICE_RESTRICTED_QA=1 node "$browser_suite"
+  VOICE_QA_DB="supabase_db_$id" python3 "$root/scripts/rehearse-push.py"
 else
   cd "$root"
   VOICE_SUPABASE_WORKDIR="$stage" npm run test:browser

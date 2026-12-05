@@ -53,8 +53,18 @@ try {
     await ok(backend.from('business_members').insert({ user_id: member.id, business_id: id, role: 'viewer' }))
   }
   if (process.env.VOICE_UPGRADE_MIGRATIONS) {
+    const snapshot = async () => Promise.all([
+      ok(backend.from('business_profiles').select('id,business_id,revision,status,services,business_hours,faq,reviewed_at')
+        .in('business_id', businesses).order('id')),
+      ok(backend.from('businesses').select('id,name,timezone,client_status,prospect_status')
+        .in('id', businesses).order('id')),
+      ok(backend.from('business_members').select('user_id,business_id,role')
+        .in('business_id', businesses).order('business_id')),
+    ])
+    const existing = await snapshot()
     cpSync(process.env.VOICE_UPGRADE_MIGRATIONS, 'supabase/migrations', { recursive: true })
     execFileSync('supabase', ['migration', 'up', '--local'], { stdio: 'inherit' })
+    assert.deepEqual(await snapshot(), existing)
     assert.equal(await ok(admin.session.rpc('workspace_is_admin')), true)
   }
   for (const [index, member] of members.entries()) {

@@ -42,8 +42,8 @@ jobs:
       - run: deno check --no-lock supabase/functions/{agent-management,dograh-post-call}/index.ts
       - name: Build and package
         env:
-          VITE_SUPABASE_URL: ${{ github.event_name == 'push' && vars.PUBLIC_SUPABASE_URL || '' }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY || '' }}
+          VITE_SUPABASE_URL: ${{ github.event_name == 'push' && vars.PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_fictional_ci_only' }}
         run: |
           if [[ -n "$VITE_SUPABASE_PUBLISHABLE_KEY" && "$VITE_SUPABASE_PUBLISHABLE_KEY" != sb_publishable_* ]]; then exit 1; fi
           npm run build
