@@ -25,3 +25,5 @@ Read `PROJECT_CONTEXT.md` and `DECISION_LOG.md` before implementation. Consult `
 3. Run relevant tests, lint, typecheck and build as available. Add regression tests for security-sensitive changes. Do not claim tests passed if not run.
 4. Report changed files, actual test results, remaining blockers and the next required action. Record material architecture changes in `DECISION_LOG.md` and reconcile `PROJECT_CONTEXT.md`.
 5. Leave changes for review. Do not push directly to `main`, publish, or enable live services automatically. Use a reviewed pull request when requested and supported.
+
+Phase 10 uses Voice CI for every PR and main push. Keep applied SQL byte-for-byte immutable. Add migrations with increasing versions and rehearse the previous app against the upgraded schema. Keep release credentials off GitHub Actions. Follow [controlled releases](RELEASE.md) for owner authorization, rollback and failure handling.

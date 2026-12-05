@@ -72,7 +72,7 @@ The post-call receiver defaults to disabled. Its documented Dograh webhook contr
 
 ## Free-tier deployment preparation
 
-The proposed targets are Netlify Free for static files and Supabase Free for Auth and PostgreSQL. This repository supplies build settings only. Connecting a Git repository to a host can trigger an immediate public build. Leave hosting disconnected until a release is authorized.
+The proposed targets are Netlify Free for static files and Supabase Free for Auth and PostgreSQL. The existing Netlify site uses owner-controlled publishing. Keep automatic builds and previews disabled. Follow the [CI and owner release checklist](RELEASE.md).
 
 1. An eligible account owner must confirm commercial terms, current quotas, project pausing, data retention and a hard stop before charges. Keep the default subdomain and free plans. The ₹500 ceiling includes all providers, tax and currency conversion.
 2. For a future approved environment, review and apply all SQL migrations in order to a fresh project. Disable public signup in hosted Auth, restrict site and redirect URLs to the approved HTTPS origin, create confirmed users and assign memberships as described above. Use separate projects for QA and production.

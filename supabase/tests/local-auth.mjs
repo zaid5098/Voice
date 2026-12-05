@@ -1,4 +1,6 @@
 // Run against a disposable local CLI stack. Credentials stay in this process.
+import process from 'node:process'
+import { cpSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import console from "node:console"
 import { URL } from "node:url"
@@ -49,6 +51,32 @@ try {
     members.push(member)
     await ok(backend.from('businesses').update({ client_status: 'pilot' }).eq('id', id))
     await ok(backend.from('business_members').insert({ user_id: member.id, business_id: id, role: 'viewer' }))
+  }
+  if (process.env.VOICE_UPGRADE_MIGRATIONS) {
+    const snapshot = async () => Promise.all([
+      ok(backend.from('business_profiles').select('id,business_id,revision,status,services,business_hours,faq,reviewed_at')
+        .in('business_id', businesses).order('id')),
+      ok(backend.from('businesses').select('id,name,timezone,client_status,prospect_status')
+        .in('id', businesses).order('id')),
+      ok(backend.from('business_members').select('user_id,business_id,role')
+        .in('business_id', businesses).order('business_id')),
+    ])
+    const verifyRelease = () => execFileSync('docker', [
+      'exec', '-i', process.env.VOICE_QA_DB, 'psql', '-U', 'postgres', '-XqAt',
+      '-v', 'ON_ERROR_STOP=1', '-f', '-',
+    ], {
+      input: readFileSync(new URL('../../scripts/release/verify.sql', import.meta.url)),
+      stdio: ['pipe', 'pipe', 'inherit'],
+      encoding: 'utf8',
+    }).trim()
+    const existing = await snapshot()
+    const fingerprint = verifyRelease()
+    assert.match(fingerprint, /^[a-f0-9]{64}$/)
+    cpSync(process.env.VOICE_UPGRADE_MIGRATIONS, 'supabase/migrations', { recursive: true })
+    execFileSync('supabase', ['migration', 'up', '--local'], { stdio: 'inherit' })
+    assert.equal(verifyRelease(), fingerprint)
+    assert.deepEqual(await snapshot(), existing)
+    assert.equal(await ok(admin.session.rpc('workspace_is_admin')), true)
   }
   for (const [index, member] of members.entries()) {
     const id = businesses[index]

@@ -1,0 +1,111 @@
+name: Voice CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+  COMPATIBILITY_BASE: ${{ vars.PUBLISHED_COMMIT || github.event.pull_request.base.sha || github.event.before }}
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    outputs:
+      migration_summary: ${{ steps.history.outputs.summary }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.6
+      - name: Check migration history
+        id: history
+        run: |
+          python3 scripts/check-migrations.py "$BASE_COMMIT"
+          [[ "$COMPATIBILITY_BASE" =~ ^[0-9a-f]{40}$ ]]
+          python3 scripts/check-migrations.py "$COMPATIBILITY_BASE" > "$RUNNER_TEMP/migrations.txt"
+          {
+            echo 'summary<<END_SUMMARY'
+            cat "$RUNNER_TEMP/migrations.txt"
+            echo 'END_SUMMARY'
+          } >> "$GITHUB_OUTPUT"
+      - name: Scan all incoming commits for secrets
+        run: |
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/scanner.tgz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/scanner.tgz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/scanner.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$BASE_COMMIT..HEAD" .
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: python3 -m unittest discover -s scripts/release
+      - run: deno check --no-lock supabase/functions/{agent-management,dograh-post-call}/index.ts
+      - name: Build and package
+        env:
+          VITE_SUPABASE_URL: ${{ github.event_name == 'push' && vars.PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_fictional_ci_only' }}
+        run: |
+          if [[ -n "$VITE_SUPABASE_PUBLISHABLE_KEY" && "$VITE_SUPABASE_PUBLISHABLE_KEY" != sb_publishable_* ]]; then exit 1; fi
+          npm run build
+          "$RUNNER_TEMP/gitleaks" dir --redact dist
+          python3 scripts/package-site.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name == 'push'
+        with:
+          name: voice-site-${{ github.sha }}
+          path: release-artifact/
+          retention-days: 3
+          if-no-files-found: error
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, upgrade]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.6
+      - run: |
+          npm ci
+          npm ci --prefix scripts/toolchain
+          echo "$PWD/scripts/toolchain/node_modules/.bin" >> "$GITHUB_PATH"
+          npx --no-install playwright-core install --with-deps chromium
+      - run: scripts/disposable-ci.sh "${{ matrix.mode }}" "$COMPATIBILITY_BASE"
+  readiness:
+    if: always()
+    needs: [quality, database]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          HISTORY: ${{ needs.quality.outputs.migration_summary }}
+          QUALITY: ${{ needs.quality.result }}
+          DATABASE: ${{ needs.database.result }}
+          CONFIGURED: ${{ vars.PUBLIC_SUPABASE_URL != '' && vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY != '' }}
+        run: |
+          echo "Commit $GITHUB_SHA · quality $QUALITY · fresh/upgrade $DATABASE · public build settings present $CONFIGURED" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "${HISTORY:-Migration comparison unavailable; inspect quality job.}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Hosted history, target, backup, artifact and owner authorization require independent release verification." >> "$GITHUB_STEP_SUMMARY"
+          [[ "$QUALITY" == success && "$DATABASE" == success ]]
