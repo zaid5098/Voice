@@ -3,15 +3,15 @@ import { FunctionsFetchError } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Agent = {id:string; environment:string; provider_agent_ref:string; provider_published_revision:string|null;
-  model_config:{mode?:string; configuration?:string|null}}
-type Result = {agents:Agent[];personality:string;cloudReadonly:boolean}
+  status?:string; version?:number; linked?:boolean; model_config:{mode?:string; personality?:string; configuration?:string|null}}
+type Result = {agents:Agent[];personality:string;mode?:'mock'}
 
 async function invoke(db: SupabaseClient, body: Record<string,unknown>) {
   const {data,error} = await db.functions.invoke('agent-management',{body})
   if (error) {
     const payload = await error.context?.json?.().catch(() => null)
     const unavailable = error instanceof FunctionsFetchError || error.context?.status===404 || error.context?.status>=500
-    const message = unavailable ? 'The workflow service is disabled or unreachable. Actions require the agent-management Edge Function.' :
+    const message = unavailable ? 'The workflow service is disabled or unreachable. Private QA requires the agent-management Edge Function in mock mode. Live-provider access is gated.' :
       error.context?.status===401 || error.context?.status===403 ? 'Workflow access could not be authorized.' :
         payload?.error || 'The workflow request failed.'
     throw Object.assign(new Error(message), { unavailable, retryable: payload?.needsReconciliation !== false })
@@ -19,7 +19,7 @@ async function invoke(db: SupabaseClient, body: Record<string,unknown>) {
   return data
 }
 
-export function AgentManagement({db,business,reviewed}:{db:SupabaseClient;business:string;reviewed:boolean}) {
+export function AgentManagement({db,business,reviewed,archived}:{db:SupabaseClient;business:string;reviewed:boolean;archived:boolean}) {
   const [catalog,setCatalog] = useState<Result>()
   const [agent,setAgent] = useState('')
   const [environment,setEnvironment] = useState('demo')
@@ -41,11 +41,21 @@ export function AgentManagement({db,business,reviewed}:{db:SupabaseClient;busine
     return () => { active=false }
   },[db,business,reload])
   const agents = catalog?.agents.filter(a => a.environment===environment) ?? []
-  const selected = agents.some(a=>a.id===agent)
+  const selected = agents.find(a=>a.id===agent)
+  const settingsValid=!configuration.trim() || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(configuration.trim())
+  const loading=!catalog && !catalogError
+  function disabled(action:string) {
+    if (action==='create') return !settingsValid
+    if (!selected || selected.status==='missing') return true
+    if (action==='publish') return selected.linked || selected.status!=='draft'
+    if (action==='update' && selected.linked) return true
+    return ['duplicate','update'].includes(action) && !settingsValid
+  }
   const linkValid = /^[1-9][0-9]*$/.test(workflow) && Number.isSafeInteger(Number(workflow))
   function selectAgent(id:string) {
     setAgent(id)
     const selected = agents.find(a => a.id===id)
+    setPersonality(selected?.model_config.personality ?? catalog?.personality ?? 'Warm, cheerful and professional')
     setMode(selected?.model_config.mode ?? 'realtime')
     setConfiguration(selected?.model_config.configuration ?? '')
   }
@@ -75,30 +85,37 @@ export function AgentManagement({db,business,reviewed}:{db:SupabaseClient;busine
     }
     finally { setBusy(false) }
   }
-  return <section className="panel section profile-form">
+  return <section className="panel section profile-form" id="business-workflows">
     <h2>Workflow management</h2>
     {catalogError ? <div className="profile-form">
       <p className="feedback" role="status">{catalogError}</p>
       <button className="button secondary" onClick={()=>{setCatalogError('');setReload(n=>n+1)}}>Check availability</button>
-    </div> : !catalog ? <p className="feedback" role="status">Checking workflow availability…</p> :
-      <p className="muted">{catalog.cloudReadonly ? 'Dograh Cloud is read-only. Only linking and refresh are available.' : 'Workflow changes apply to the QA mock.'}</p>}
+    </div> : loading ? <p className="feedback" role="status">Checking workflow availability…</p> :
+      <p className="feedback">Private QA mock · changes affect the simulated workflow only. No provider requests or audio calls are made.</p>}
+    {archived && <p className="muted">Restore this business to enable workflow actions.</p>}
+    {catalog && catalog.mode!=='mock' && <p className="feedback">This workflow service needs the current private QA configuration before actions can run.</p>}
     {!reviewed && <p className="muted">Save a reviewed profile revision to enable workflow actions.</p>}
     {catalog && !selected && <p className="muted">{agents.length ? 'Choose a workflow to enable actions for that workflow.' : 'No workflows are mapped to this environment.'}</p>}
-    <fieldset disabled={busy || !catalog || !reviewed} className="profile-form" aria-label="Workflow actions">
+    {selected?.linked && <p className="muted">This workflow has a share link. Duplicate it before editing or publishing.</p>}
+    {selected?.status==='missing' && <p className="feedback error">The local mock workflow is missing. Review its mapping before making changes.</p>}
+    {selected?.status==='published' && !selected.linked && <p className="muted">Already published. Save a new draft to make further changes.</p>}
+    {!settingsValid && <p className="feedback error">Enter a model configuration UUID or leave it blank.</p>}
+    <fieldset disabled={busy || catalog?.mode!=='mock' || !reviewed || archived} className="profile-form" aria-label="Workflow actions">
       <label>Environment<select value={environment} onChange={e=>{setEnvironment(e.target.value); selectAgent('')}}>
         <option value="demo">Demo</option><option value="production">Production configuration</option></select></label>
-      <label>Workflow<select value={agent} onChange={e=>selectAgent(e.target.value)}><option value="">Choose a workflow</option>
-        {agents.map(a=><option key={a.id} value={a.id}>Workflow {a.provider_agent_ref} · published revision {a.provider_published_revision ?? 'none'}</option>)}</select></label>
+      <label>Workflow<select aria-label="Workflow" value={agent} onChange={e=>selectAgent(e.target.value)}><option value="">Choose a workflow</option>
+        {agents.map(a=><option key={a.id} value={a.id}>Workflow {a.provider_agent_ref} · {a.status ?? 'unknown'}{a.version ? ' v'+a.version : ''}</option>)}</select></label>
       <label>Business personality<select value={personality} onChange={e=>setPersonality(e.target.value)}>
         {['Warm, cheerful and professional','Bubbly and playful','Calm and patient'].map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Voice architecture<select value={mode} onChange={e=>setMode(e.target.value)}>
         <option value="realtime">Native Live API</option><option value="pipeline">Modular STT–LLM–TTS</option></select></label>
       <label>Model configuration UUID (optional)<input value={configuration} onChange={e=>setConfiguration(e.target.value)} /></label>
       <div className="choices">{[['create','Create from template'],['duplicate','Duplicate'],['update','Save draft'],['publish','Publish saved draft'],['refresh','Refresh status']].map(([action,label])=>
-        <button className="button secondary" key={action} disabled={(action!=='create' && !selected) || (catalog?.cloudReadonly && action!=='refresh')} onClick={()=>run(action)}>{label}</button>)}</div>
+        <button className="button secondary" key={action} disabled={disabled(action)} onClick={()=>run(action)}>{label}</button>)}</div>
       <label>Unmapped workflow ID<input type="number" min="1" value={workflow} onChange={e=>setWorkflow(e.target.value)} /></label>
       <button className="button secondary" disabled={!linkValid} onClick={()=>run('link')}>Link existing workflow</button>
     </fieldset>
+    {busy && <p className="feedback" role="status">Updating workflow…</p>}
     {failure && <p className="feedback error" role="alert">{failure}</p>}
     {status && <p className="feedback success" role="status">{status}</p>}
   </section>

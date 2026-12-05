@@ -49,7 +49,8 @@ function mockTransport(business: string, environment: string, onMutation: () => 
   }
 }
 
-Deno.serve(async req => {
+const qaPort = Deno.env.get('VOICE_QA_EDGE_PORT')
+Deno.serve(qaPort ? {hostname:'127.0.0.1',port:Number(qaPort)} : {},async req => {
   if (req.method==='OPTIONS') return new Response(null,{headers})
   if (req.method!=='POST') return reply({error:'POST required.'},405)
   const token = req.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]
@@ -63,24 +64,28 @@ Deno.serve(async req => {
   try { input = await req.json() } catch { return reply({error:'Invalid JSON.'},400) }
   if (!input || typeof input !== 'object' || !uuid.test(input.business)) return reply({error:'Invalid business.'},400)
   const {business,action,environment,key,agent,personality,mode,configuration,workflow} = input
-  // Read-only Cloud access must be explicitly configured on the backend.
   const transportMode = Deno.env.get('DOGRAH_MANAGEMENT_MODE') || 'disabled'
-  if (transportMode==='disabled') return reply({error:'Workflow management is disabled.'},503)
-  if (!['mock','cloud-readonly'].includes(transportMode)) return reply({error:'Invalid server transport mode.'},503)
-  const cloud = transportMode==='cloud-readonly'
-  const providerName = cloud ? 'dograh' : 'dograh_mock'
-  const account = cloud ? Deno.env.get('DOGRAH_ACCOUNT_REF') : 'local'
-  const credential = cloud ? Deno.env.get('DOGRAH_API_KEY') : 'local-mock'
-  if (!account || !credential) return reply({error:'Backend provider account or credential missing.'},503)
-  if (cloud && !['list','link','refresh'].includes(action)) return reply({error:'Cloud mutations are disabled.'},403)
+  if (transportMode!=='mock') return reply({error:transportMode==='disabled'
+    ? 'Workflow management is disabled. Enable mock mode only in private QA.'
+    : 'Cloud provider access is gated. Use mock mode only in private QA.'},503)
+  const providerName = 'dograh_mock'
+  const account = 'local'
   if (action==='list') {
     const [agents,b] = await Promise.all([
-      db.from('agents').select('id,environment,provider_agent_ref,provider_published_revision,model_config').eq('business_id',business)
-        .eq('provider',providerName).eq('provider_account_ref',account).order('created_at'),
+      db.from('agents').select('id,environment,provider_agent_ref,provider_workflow_uuid,provider_published_revision,model_config,demo_links(count)')
+        .eq('business_id',business).eq('provider',providerName).eq('provider_account_ref',account).order('created_at'),
       db.from('businesses').select('voice_personality').eq('id',business).single(),
     ])
     if (agents.error || b.error) return reply({error:'Business workflows unavailable.'},404)
-    return reply({agents:agents.data,personality:b.data.voice_personality,cloudReadonly:cloud})
+    const workflows=agents.data.length ? await db.from('mock_workflows').select('id,workflow_uuid,version_status,version_number')
+      .eq('business_id',business).in('id',agents.data.map(agent=>agent.provider_agent_ref)) : null
+    if (workflows?.error) return reply({error:'Mock workflow status unavailable.'},503)
+    return reply({mode:'mock',personality:b.data.voice_personality,agents:agents.data.map(agent=>{
+      const current=workflows?.data.find(item=>item.workflow_uuid===agent.provider_workflow_uuid
+        && String(item.id)===agent.provider_agent_ref)
+      const {demo_links,...mapping}=agent
+      return {...mapping,version:current?.version_number,status:current?.version_status ?? 'missing',linked:Boolean(demo_links[0]?.count)}
+    })})
   }
   if (!['create','duplicate','link','update','refresh','publish'].includes(action) || !uuid.test(key)
     || !['demo','production'].includes(environment)
@@ -104,12 +109,8 @@ Deno.serve(async req => {
       mode:(editing && mode) || ctx.settings?.mode || 'realtime',
       configuration:editing && configuration !== undefined ? configuration : ctx.settings?.configuration ?? null,
     }
-    const body = draft({...settings,environment,facts:ctx.facts})
-    const transport: typeof fetch = cloud ? (url, init) => {
-      if (init?.method !== 'GET') throw new Error('Cloud mutations are disabled.')
-      return fetch(url,init)
-    } : mockTransport(business,environment,() => { mutated=true })
-    const provider = dograhCloud(credential,transport)
+    const body = draft({...settings,environment,facts:ctx.facts,runtime:'simulation'})
+    const provider = dograhCloud('local-mock',mockTransport(business,environment,()=>{ mutated=true }))
     const result = await manage(provider,action,body,
       action==='link' ? workflow : Number(ctx.workflow),ctx.uuid)
     const prompt = body.workflow_definition.nodes[0].data.prompt

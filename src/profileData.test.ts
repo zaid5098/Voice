@@ -3,6 +3,8 @@ import { findTimezones, profileDetails } from './profileData'
 
 it('keeps the profile RPC shape and preserves zero prices and existing hours text', () => {
   const data = new FormData()
+  data.set('name','Test business')
+  data.set('zone','America/Chicago')
   data.append('service-id','7')
   data.append('service-id','10')
   data.set('service-name-7',' Detail ')
@@ -27,5 +29,7 @@ it('prioritizes US zones and searches city names and regional labels', () => {
   expect(findTimezones('','Asia/Kolkata').slice(0,2)).toEqual(['America/New_York','America/Chicago'])
   expect(findTimezones('los angeles','UTC')).toContain('America/Los_Angeles')
   expect(findTimezones('Eastern New York','UTC')).toEqual(['America/New_York'])
-  expect(findTimezones('Kolkata','Asia/Kolkata')).toContain('Asia/Kolkata')
+  expect(findTimezones('Kolkata','')).toContain('Asia/Kolkata')
+  expect(findTimezones('Calcutta','Asia/Calcutta')).toContain('Asia/Calcutta')
+  expect(findTimezones('Calcutta','')).not.toContain('Asia/Calcutta')
 })

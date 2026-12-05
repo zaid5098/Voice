@@ -510,3 +510,11 @@ Also test backup and restore, revoked membership, data deletion, reporting dates
 6. Report migrations executed, tests run, failures and outstanding gates. This document is a blueprint, not proof of deployment or compliance.
 
 Follow `CODEX_BUILD_PROMPTS.md` for the implementation sequence.
+
+## Workspace lifecycle and demo presentation
+
+Migration 008 adds an administrator-only business directory and membership RPCs. The directory returns the latest profile status. Membership assignment requires an existing confirmed Auth email and supports only owner and viewer roles. Role updates and revocations address an existing membership by user ID. These operations write audit events and leave agency roles untouched.
+
+Archiving stores the prior prospect status and suspends client access through the existing tenant predicate. It also suspends demo resolution. Restore reuses the saved status and does not renew links. An older archived record with no prior state restores to draft if it has no client account, or converted if it does. Permanent deletion requires the exact business name and an archived non-client business. It blocks memberships and any workflow, demo, call, or webhook dependencies. Eligible profile revisions are deleted in the same transaction. Audit entries retain the original ID. Foreign keys remain in force.
+
+Migration 009 adds an administrator demo preview and link statuses. Preview requires the same eligible reviewed and published workflow as link creation. Public resolution still checks validity, expiry, revocation and tenant status. The public payload identifies a mock snapshot and exposes the same approved business fields. Migration 009 does not grant access to the QA spending RPC.
