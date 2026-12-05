@@ -111,3 +111,7 @@ All 37 automated tests, lint, type-check, the configured frontend build and both
 Adopt read-only GitHub CI and ephemeral local staging. Test both a fresh install and the previous frontend on an incrementally upgraded, QA-restricted database. Keep approval and hosted credentials on a designated owner machine. Bind frontend artifacts to the tested main push, public build settings and prior published baseline. Verify database history, backup readability, RLS and revoked access before publication. Roll back the frontend independently and recover database changes through reviewed forward migrations.
 
 A public PUBLISHED_COMMIT variable can identify the actual deployed baseline across multiple main pushes. The release rejects a database behind that baseline or a packaged frontend tested against a different revision.
+
+### Phase 10 mobile release review
+
+Use Codespaces for Android-based development, review and fictional QA. Run approved production releases from an encrypted owner-managed machine. Support the Supabase session pooler on port 5432 with the exact dashboard hostname, project-qualified database user and verified TLS. Check tenant RLS and authorization with existing identities and compare protected data before and after migration. Keep Netlify locked through upload and publish with the explicit publish-and-lock endpoint. Journal every potentially interrupted mutation.

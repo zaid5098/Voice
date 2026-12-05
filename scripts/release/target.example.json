@@ -8,5 +8,7 @@
   "previous_commit": "",
   "public_key_sha256": "",
   "private_state_directory": "",
-  "authorized_commit": ""
+  "authorized_commit": "",
+  "database_connection": "session",
+  "database_host": ""
 }

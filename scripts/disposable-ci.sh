@@ -24,11 +24,11 @@ cd "$stage"
 supabase start --ignore-health-check -x studio,imgproxy,edge-runtime,storage-api,realtime,logflare,vector,supavisor,postgres-meta >/dev/null
 if [[ $mode == upgrade ]]; then
   docker exec "supabase_db_$id" psql -U postgres -v ON_ERROR_STOP=1 -c 'revoke execute on function public.admin_demo_usage(text,uuid,uuid) from authenticated'
+  export VOICE_QA_DB="supabase_db_$id"
   export VOICE_UPGRADE_MIGRATIONS="$root/supabase/migrations"
 fi
 node "$root/supabase/tests/local-auth.mjs"
 if [[ $mode == upgrade ]]; then
-  docker exec -i "supabase_db_$id" psql -U postgres -v ON_ERROR_STOP=1 < "$root/scripts/release/verify.sql"
   # Load the baseline Vite app, dependencies and mock handler from the baseline checkout.
   browser_suite="$stage/supabase/tests/browser-qa.mjs"
   # The initial pre-Phase-10 harness expected to be able to reserve QA calls.
