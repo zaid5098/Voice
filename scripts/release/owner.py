@@ -59,8 +59,8 @@ def verify_backup(path):
     require(private_file(path.with_suffix(".sha256")).read_text().strip() == digest(private_file(path)),
             "Backup checksum mismatch")
     toc = run("pg_restore", "--list", path)
-    for table in ["auth users", "public businesses", "public business_members",
-                  "app_private demo_controls", "supabase_migrations schema_migrations"]:
+    for table in ["auth users", "public businesses", "public business_members", "public business_profiles",
+                  "public agency_roles", "app_private demo_controls", "supabase_migrations schema_migrations"]:
         require("TABLE DATA " + table + " " in toc, "Backup missing " + table)
     subprocess.run(["pg_restore", "--exit-on-error", "--file=/dev/null", path], check=True)
 
@@ -246,7 +246,7 @@ def main():
     if args.action == "rollback":
         record = json.loads(receipt.read_text())
         require(record["site"] == site and record.get("candidate") == current and
-                record["previous"] == cfg["previous_deploy_id"], "Rollback target mismatch")
+                cfg["previous_deploy_id"] in (record["previous"], current), "Rollback target mismatch")
         confirm(cfg, sha, "rollback")
         journal(receipt, record, "rolling-back")
         publish_locked(record["previous"], site_path, site, url)
