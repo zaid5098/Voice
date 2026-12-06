@@ -61,3 +61,10 @@ The release verifies the locked site, commit-specific build and migration histor
 ## Full disposable rehearsal
 
 Install the locked CLI, Docker, Deno 2.9.6 and Chromium with `npx --no-install playwright-core install --with-deps chromium`. Run `scripts/disposable-ci.sh fresh origin/main` and then `scripts/disposable-ci.sh upgrade FULL_PREVIOUS_SHA`. The upgrade runner preserves fictional fixtures, reproduces the revoked QA permission and tests the baseline frontend with the candidate migrations. It also checks that a throwaway CLI dry-run leaves history unchanged and that an explicit local apply appends exactly one fictional migration. Keep hosted Edge Functions undeployed and live provider access disabled.
+
+## Retest Emergency Stop in isolated QA
+
+1. Check out the repair in the existing private Codespace. Run `supabase status` and confirm the API and database belong to the loopback Supabase QA stack with fictional Clearview Auto Detailing data. Keep forwarded ports private and keep live voice disabled.
+2. From that checkout, run `supabase migration list --local`, confirm the nine existing migrations are recorded and migration `20261207001000` is pending, then run `supabase migration up --local`. The repair preserves the stack's existing QA RPC permission. Use the QA administrator account on a stack where that permission is already enabled.
+3. In **Admin → Demos**, select **Emergency stop** with no session running. Reload and confirm **Emergency stop active** and that mock reservations are disabled. Select **Resume mocks**, reserve a session on an eligible fictional demo link, then stop it before its deadline. Confirm the active slot and reserved amount clear, elapsed mock usage is charged, and starts remain blocked after reload.
+4. Resume mocks and reserve again on an eligible link. The two-session allowance and project budget still include earlier settled sessions. Use the disposable regression suite for the uncertain-session reconciliation and revoked-permission cases.

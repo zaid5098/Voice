@@ -22,9 +22,18 @@ fi
 sed -i "1cproject_id = \"$id\"" "$stage/supabase/config.toml"
 cd "$stage"
 supabase start --ignore-health-check -x studio,imgproxy,edge-runtime,storage-api,realtime,logflare,vector,supavisor,postgres-meta >/dev/null
+export VOICE_QA_DB="supabase_db_$id"
+# The Supabase image preloads safeupdate for PostgREST's authenticator.
+safeupdate=$(docker exec "$VOICE_QA_DB" psql -U postgres -XAt -v ON_ERROR_STOP=1 -c \
+  "SELECT EXISTS (SELECT FROM pg_db_role_setting, unnest(setconfig) AS setting
+   WHERE setrole='authenticator'::regrole AND setdatabase=0
+   AND setting ~ '^session_preload_libraries=([^,]+, ?)*safeupdate(,|$)')")
+[[ $safeupdate == t ]]
 if [[ $mode == upgrade ]]; then
+  if [[ ! -f supabase/migrations/20261207001000_demo_emergency_stop.sql ]]; then
+    node "$root/supabase/tests/demo-stop.mjs" baseline
+  fi
   docker exec "supabase_db_$id" psql -U postgres -v ON_ERROR_STOP=1 -c 'revoke execute on function public.admin_demo_usage(text,uuid,uuid) from authenticated'
-  export VOICE_QA_DB="supabase_db_$id"
   export VOICE_UPGRADE_MIGRATIONS="$root/supabase/migrations"
 fi
 node "$root/supabase/tests/local-auth.mjs"
@@ -38,4 +47,6 @@ if [[ $mode == upgrade ]]; then
 else
   cd "$root"
   VOICE_SUPABASE_WORKDIR="$stage" npm run test:browser
+  cd "$stage"
+  node "$root/supabase/tests/demo-stop.mjs"
 fi
