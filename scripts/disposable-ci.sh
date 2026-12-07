@@ -41,7 +41,7 @@ if [[ $mode == upgrade ]]; then
   # Run the current harness from the archived checkout so Vite and the mock
   # handler serve the published source. Match the UI contract to that checkout.
   demo_ui=legacy
-  if [[ -f supabase/migrations/20261207001100_demo_qa_hardening.sql ]]; then
+  if git -C "$root" cat-file -e "$base:supabase/migrations/20261207001100_demo_qa_hardening.sql" 2>/dev/null; then
     demo_ui=hardened
   fi
   echo "Testing published frontend $base with the $demo_ui demo UI contract"
