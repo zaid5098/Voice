@@ -235,3 +235,18 @@ button:disabled, fieldset:disabled button { opacity: .5; cursor: not-allowed; }
 .profile-jumps a { display: inline-flex; align-items: center; min-height: 36px; color: var(--accent); font-size: 13px; }
 .profile-jumps a:hover { text-decoration: underline; }
 section[id] { scroll-margin-top: 16px; }
+
+.demo-actions { gap: 12px; }
+.demo-feedback { min-height: 2lh; color: var(--muted); overflow-wrap: anywhere; }
+.demo-feedback p { margin: 0; }
+.demo-action-error { color: #ffcbc0; }
+.demo-url { overflow-anchor: none; min-width: 0; }
+.demo-link-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.demo-link-action { grid-column: 1 / -1; min-width: 0; }
+.demo-link-action .demo-feedback { min-height: 0; margin-top: 4px; }
+.demo-revoke { border-top: 1px solid var(--border); padding-top: 12px; }
+.demo-destructive { color: #ffcbc0; }
+@media (max-width: 540px) {
+  .demo-actions > .button { width: 100%; }
+  .demo-link-action > .button { width: 100%; }
+}
