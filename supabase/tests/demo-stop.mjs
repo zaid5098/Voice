@@ -108,6 +108,7 @@ if (process.argv[2] === 'baseline') {
   await ok(reconcile(service, uncertain, 'settled', 500, 5))
   const reconciled = await usage('status')
   assert.equal(reconciled.reservedPaise, 0)
+  assert.deepEqual(reconciled.linkCapacity[first], { remaining: 0, reservePaise: 12000 })
   assert.equal(reconciled.spentPaise, stopped.spentPaise + 500)
   assert.match((await usage('start', first, randomUUID())).error, /session limit/)
 
@@ -118,6 +119,7 @@ if (process.argv[2] === 'baseline') {
   const resumed = await usage('resume_mock')
   assert.equal(resumed.spentPaise, 50000)
   assert.equal(resumed.limitPaise, 50000)
+  assert.deepEqual(resumed.linkCapacity[second], { remaining: 1, reservePaise: 12000 })
   assert.match((await usage('start', second, randomUUID())).error, /budget/)
   console.log('Emergency Stop, persisted status, settlement, resume, limits and authorization passed through PostgREST.')
 }
