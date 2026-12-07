@@ -23,6 +23,9 @@ const options={auth:{persistSession:false,autoRefreshToken:false}}
 const service=createClient(api.href,backendKey,options)
 const agentEndpoint='http://127.0.0.1:8212'
 const web='http://localhost:5173'
+const demoUI=process.env.VOICE_DEMO_UI ?? 'hardened'
+assert(['legacy','hardened'].includes(demoUI),'Unknown demo UI contract')
+const legacyDemoUI=demoUI==='legacy'
 const screenshots=process.env.VOICE_QA_SCREENSHOTS
 process.env.VITE_SUPABASE_URL=api.href
 process.env.VITE_SUPABASE_PUBLISHABLE_KEY=publicKey
@@ -224,32 +227,38 @@ async function run() {
     await capture(page,'demos-desktop')
     await page.setViewportSize({width:390,height:844})
     const createButton = button(page,'Create seven-day link')
-    const positions = await createButton.boundingBox()
-    const requestIds = []
-    const createRoute = '**/rpc/create_demo_link'
-    await page.route(createRoute, async route=>{
-      requestIds.push(route.request().postDataJSON().request_id)
-      if (requestIds.length===1) {
-        await delay(200)
-        await route.fulfill({status:503,json:{message:'Fictional network failure'}})
-      } else await route.continue()
-    })
-    await createButton.evaluate(element=>{
-      element.click()
-      element.click()
-      element.click()
-    })
-    await page.getByText('Creating demo link…').waitFor()
-    assert.deepEqual(await createButton.boundingBox(),positions)
-    await page.getByRole('alert').filter({hasText:'Fictional network failure'}).waitFor()
-    assert.equal(requestIds.length,1)
-    await createButton.click()
-    await page.getByText(/Demo link created/).waitFor()
-    assert(requestIds[0])
-    assert.deepEqual(requestIds,[requestIds[0],requestIds[0]])
-    assert.deepEqual(await createButton.boundingBox(),positions)
-    assert(await createButton.isDisabled())
-    await page.unroute(createRoute)
+    if (legacyDemoUI) {
+      const request = page.waitForRequest('**/rpc/create_demo_link')
+      await createButton.click()
+      assert.deepEqual((await request).postDataJSON(),{target:duplicate})
+    } else {
+      const positions = await createButton.boundingBox()
+      const requestIds = []
+      const createRoute = '**/rpc/create_demo_link'
+      await page.route(createRoute, async route=>{
+        requestIds.push(route.request().postDataJSON().request_id)
+        if (requestIds.length===1) {
+          await delay(200)
+          await route.fulfill({status:503,json:{message:'Fictional network failure'}})
+        } else await route.continue()
+      })
+      await createButton.evaluate(element=>{
+        element.click()
+        element.click()
+        element.click()
+      })
+      await page.getByText('Creating demo link…').waitFor()
+      assert.deepEqual(await createButton.boundingBox(),positions)
+      await page.getByRole('alert').filter({hasText:'Fictional network failure'}).waitFor()
+      assert.equal(requestIds.length,1)
+      await createButton.click()
+      await page.getByText(/Demo link created/).waitFor()
+      assert(requestIds[0])
+      assert.deepEqual(requestIds,[requestIds[0],requestIds[0]])
+      assert.deepEqual(await createButton.boundingBox(),positions)
+      assert(await createButton.isDisabled())
+      await page.unroute(createRoute)
+    }
     await page.getByText(/Demo link created/).waitFor()
     const demo=await page.getByLabel('New shareable URL').inputValue()
     await button(page,'Copy URL').click()
@@ -257,6 +266,7 @@ async function run() {
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),demo)
     if (process.env.VOICE_RESTRICTED_QA) {
       await page.getByText(/QA usage controls are restricted/).waitFor()
+      assert.equal(await button(page,'Reserve mock session').count(),0)
     } else {
       await button(page,'Reserve mock session').click()
       await page.getByText(/Mock slot reserved until/).waitFor()
@@ -286,15 +296,17 @@ async function run() {
     await visitor.setViewportSize({width:390,height:844})
     await capture(visitor,'demo-mobile')
     await button(page,'Revoke').first().click()
-    await button(page,'Keep link').click()
-    await visitor.reload()
-    await heading(visitor,'Clearview Auto Detailing').waitFor()
-    await button(page,'Revoke').first().click()
-    await button(page,'Confirm revocation').click()
+    if (!legacyDemoUI) {
+      await button(page,'Keep link').click()
+      await visitor.reload()
+      await heading(visitor,'Clearview Auto Detailing').waitFor()
+      await button(page,'Revoke').first().click()
+      await button(page,'Confirm revocation').click()
+    }
     await page.getByText('Link revoked.').waitFor()
     await visitor.reload()
     await heading(visitor,'Demo unavailable').waitFor()
-    if (process.env.VOICE_RESTRICTED_QA) await button(page,'Prepare another link').click()
+    if (!legacyDemoUI && process.env.VOICE_RESTRICTED_QA) await button(page,'Prepare another link').click()
     await button(page,'Create seven-day link').click()
     await page.getByText(/Demo link created/).waitFor()
     await page.setViewportSize({width:1440,height:900})
@@ -310,7 +322,7 @@ async function run() {
     assert.equal(hit.length,1)
     await visitor.reload()
     await heading(visitor,'Demo unavailable').waitFor()
-    await button(page,'Prepare another link').click()
+    if (!legacyDemoUI) await button(page,'Prepare another link').click()
     await button(page,'Create seven-day link').click()
     await page.getByText(/Demo link created/).waitFor()
     const activeDemo=await page.getByLabel('New shareable URL').inputValue()
@@ -444,10 +456,13 @@ async function run() {
     const newLink = after.links.find(item=>!before.links.some(prior=>prior.id===item.id))
     assert((await service.from('demo_snapshots').update({business_name:'Unapproved'}).eq('demo_link_id',newLink.id)).error)
     assert.equal((await ok(anonymous.rpc('resolve_demo_link',{slug:winner}))).name,'Clearview Auto Detailing')
+    console.log('PostgREST creation deduplication, replay, authorization and snapshot checks passed.')
 
-    await page.route('**/rpc/admin_demo_usage',route=>route.fulfill({
-      status:403,json:{code:'42501',message:'permission denied'},headers:{'access-control-allow-origin':'*'},
-    }))
+    if (!process.env.VOICE_RESTRICTED_QA) {
+      await page.route('**/rpc/admin_demo_usage',route=>route.fulfill({
+        status:403,json:{code:'42501',message:'permission denied'},headers:{'access-control-allow-origin':'*'},
+      }))
+    }
     await page.goto(web+'/admin/demos')
     await page.getByText(/QA usage controls are restricted/).waitFor()
     assert(await button(page,'Revoke').first().isVisible())

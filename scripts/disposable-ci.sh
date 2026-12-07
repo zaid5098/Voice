@@ -38,11 +38,14 @@ if [[ $mode == upgrade ]]; then
 fi
 node "$root/supabase/tests/local-auth.mjs"
 if [[ $mode == upgrade ]]; then
-  # Load the baseline Vite app, dependencies and mock handler from the baseline checkout.
-  browser_suite="$stage/supabase/tests/browser-qa.mjs"
-  # The initial pre-Phase-10 harness expected to be able to reserve QA calls.
-  if ! grep -q VOICE_RESTRICTED_QA "$browser_suite"; then browser_suite="$root/supabase/tests/browser-qa.mjs"; fi
-  VOICE_RESTRICTED_QA=1 node "$browser_suite"
+  # Run the current harness from the archived checkout so Vite and the mock
+  # handler serve the published source. Match the UI contract to that checkout.
+  demo_ui=legacy
+  if [[ -f supabase/migrations/20261207001100_demo_qa_hardening.sql ]]; then
+    demo_ui=hardened
+  fi
+  echo "Testing published frontend $base with the $demo_ui demo UI contract"
+  VOICE_RESTRICTED_QA=1 VOICE_DEMO_UI="$demo_ui" node "$root/supabase/tests/browser-qa.mjs"
   VOICE_QA_DB="supabase_db_$id" python3 "$root/scripts/rehearse-push.py"
 else
   cd "$root"
