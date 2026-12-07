@@ -75,6 +75,8 @@ try {
     cpSync(process.env.VOICE_UPGRADE_MIGRATIONS, 'supabase/migrations', { recursive: true })
     execFileSync('supabase', ['migration', 'up', '--local'], { stdio: 'inherit' })
     assert.equal(verifyRelease(), fingerprint)
+    const denied = await admin.session.rpc('admin_demo_usage', { action: 'stop_all' })
+    assert.equal(denied.error?.code, '42501')
     assert.deepEqual(await snapshot(), existing)
     assert.equal(await ok(admin.session.rpc('workspace_is_admin')), true)
   }
