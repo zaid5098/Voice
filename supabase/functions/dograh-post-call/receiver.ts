@@ -87,7 +87,10 @@ export async function receive(request: Request, deps: Dependencies) {
     const outcome = typeof disposition==='string' && mapping.outcomes && Object.hasOwn(mapping.outcomes,disposition)
       ? mapping.outcomes[disposition] : null
 
-    const usage = await deps.findUsage(workflow,id) as Record<string,unknown>|null
+    let usage: Record<string,unknown>|null = null
+    let usageUnavailable = false
+    try { usage = await deps.findUsage(workflow,id) as Record<string,unknown>|null }
+    catch { usageUnavailable = true }
     const billedSeconds = usage?.call_duration_seconds
     const charge = usage?.charge_usd
     if (usage && (usage.id!==id || usage.workflow_id!==workflow || typeof usage.created_at!=='string'
@@ -104,6 +107,7 @@ export async function receive(request: Request, deps: Dependencies) {
       id,workflow_id:workflow,created_at:run.created_at,duration:duration == null ? null : Math.round(duration),outcome,
       billedSeconds:verifiedDuration(billedSeconds) ? billedSeconds : null,chargeUsd:charge ?? null,analysis,
     },mapping)
-    return new Response(null,{status:204})
+    // The verified call has been recorded. Retry can backfill the optional charge.
+    return new Response(null,{status:usageUnavailable ? 503 : 204})
   } catch { return new Response(null,{status:503}) }
 }

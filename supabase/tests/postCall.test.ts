@@ -44,7 +44,7 @@ it('records only verified browser metadata, allowlisted outcomes and matching pr
   expect(deps.record).toHaveBeenLastCalledWith(expect.objectContaining({outcome:null,chargeUsd:null}),mapping)
 })
 
-it('rejects stale, unfinished and out-of-scope runs and handles a failed provider read',async()=>{
+it('rejects stale, unfinished and out-of-scope runs and mismatched usage',async()=>{
   const deps=dependencies()
   for (const [overrides,status] of [[{workflow_id:9},409],[{definition_id:18},409],[{is_completed:false},425],
     [{mode:'textchat'},422],[{created_at:'2026-12-02T23:59:59Z'},422]] as const) {
@@ -52,12 +52,24 @@ it('rejects stale, unfinished and out-of-scope runs and handles a failed provide
     expect((await receive(send(secret),deps)).status).toBe(status)
   }
   deps.findRun.mockResolvedValue(run)
-  deps.findUsage.mockResolvedValueOnce({...usage,workflow_id:9}).mockRejectedValueOnce(new Error('fictional failure'))
+  deps.findUsage.mockResolvedValueOnce({...usage,workflow_id:9})
   expect((await receive(send(secret),deps)).status).toBe(409)
-  expect((await receive(send(secret),deps)).status).toBe(503)
   deps.mapping.mockResolvedValue(null)
   expect((await receive(send(secret),deps)).status).toBe(404)
   expect(deps.record).not.toHaveBeenCalled()
+})
+
+it('records a verified call when usage lookup fails and reconciles its charge on retry',async()=>{
+  const deps=dependencies()
+  deps.findUsage.mockRejectedValueOnce(new Error('fictional usage outage'))
+  expect((await receive(send(secret),deps)).status).toBe(503)
+  expect(deps.record).toHaveBeenNthCalledWith(1,expect.objectContaining({
+    id:8,workflow_id:4,duration:42,billedSeconds:null,chargeUsd:null,
+  }),mapping)
+  expect((await receive(send(secret),deps)).status).toBe(204)
+  expect(deps.record).toHaveBeenNthCalledWith(2,expect.objectContaining({
+    id:8,workflow_id:4,duration:42,billedSeconds:43,chargeUsd:0.01,
+  }),mapping)
 })
 
 it('imports only explicitly authorized summary and intent fields and omits artifact links', async () => {

@@ -55,7 +55,7 @@ Restart the existing mock Edge command with its existing private configuration a
 
 | Status | Evidence |
 | --- | --- |
-| Passed locally | 55 Vitest tests, including mocked Cloud contract reads, draft versus published verification, stale account and model rejection, duplicate mapping and replay rejection, authenticated webhook and usage reconciliation, tenant isolation and headless failure handling. |
+| Passed locally | 56 Vitest tests, including mocked Cloud contract reads, draft versus published verification, stale account and model rejection, duplicate mapping and replay rejection, authenticated webhook and usage reconciliation during a usage outage, tenant isolation and headless failure handling. |
 | Passed locally | Lint, TypeScript, Deno Edge typechecking, Vite builds with and without fictional Supabase settings, seven owner-release unit tests, and the production dependency audit. |
 | Passed on standalone PostgreSQL 17.12 | Fresh application of all 12 migrations and incremental migration 012 over the original 11. Preserved the prior restricted QA grant, checked attach denial, replayed an existing verified call, verified tenant RLS, raced two verified ingestions and raced two mock reservations for the shared project slot. |
 | Passed in local Chromium | At 320 and 1440 px, the credential-free preview reported live disabled and the fictional text simulation started with no external requests. |
