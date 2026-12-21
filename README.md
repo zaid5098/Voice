@@ -54,7 +54,7 @@ An operation with an unknown outcome blocks further changes to that business. In
 
 Apply the latest migration and sign in as an agency administrator. Publish a mock workflow for a reviewed demo profile, then open **Demos** to create a seven-day share link. Copy the URL when it appears. The public route resolves the approved snapshot and shows the current live-voice availability. Revoke links from the same page.
 
-The admin development build includes a mock widget lifecycle test. Dograh's documented headless events report connection state. Listening and speaking are simulated in QA. For an existing published Cloud mapping, the admin can attach the dashboard-generated Headless Mode script URL as private configuration. Live script loading and calls remain disabled pending the release gates.
+The admin development build includes a mock widget lifecycle test. Dograh's documented headless events report connection state. Listening and speaking are simulated in QA. Published Cloud workflows can be linked through the gated read-only admin path. Live voice and reusable widget attachment are disabled pending the release gates. [Dograh integration](DOGRAH_INTEGRATION.md#phase-12-cloud-contract-and-integration)
 
 Apply the latest local migration to use the demo usage controls in **Demos**. In development, reserve a mock session on a mock workflow link. Use **Refresh usage** after the deadline, or end it early. **Emergency stop** blocks starts and settles active mocks. An uncertain reservation holds its slot until trusted reconciliation. Public links render the approved profile while live calls stay disabled.
 

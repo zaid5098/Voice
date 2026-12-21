@@ -15,7 +15,7 @@ type Snapshot = {
   faq: { question: string; answer: string }[]
 }
 type Catalog = {
-  agents: { id:string; name:string; workflow:string; mock:boolean; widgetAttached:boolean }[]
+  agents: { id:string; name:string; workflow:string; mock:boolean }[]
   links: { id:string; name:string; expiresAt:string; revoked:boolean; status?:'available'|'expired'|'revoked'|'suspended';mock?:boolean }[]
 }
 
@@ -64,7 +64,6 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
   const [link,setLink] = useState('')
   const [preview,setPreview] = useState<Snapshot>()
   const [linkFilter,setLinkFilter] = useState('all')
-  const [source,setSource] = useState('')
   const [operation,setOperation] = useState('')
   const actionLock = useRef(false)
   const [feedback,setFeedback] = useState<Record<string,Feedback>>({})
@@ -185,8 +184,8 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
       {catalog?.agents.length===0 && <p className="muted">Published demo workflows will appear here when they are available.</p>}
       <label>Published demo agent
         <select value={agent} disabled={busy} onChange={e=>{
-          setAgent(e.target.value);setSource('');setPreview(undefined);setLink('');setCreated(false)
-          report('create','');report('widget','')
+          setAgent(e.target.value);setPreview(undefined);setLink('');setCreated(false)
+          report('create','')
         }}>
           <option value="">Choose an agent</option>
           {catalog?.agents.map(a=><option key={a.id} value={a.id}>{a.name} · workflow {a.workflow}{a.mock ? ' (mock)' : ''}</option>)}
@@ -220,18 +219,6 @@ export function AdminDemos({db}: {db:SupabaseClient}) {
       {created && <button className="button secondary" disabled={busy} onClick={()=>{
         setCreated(false);setLink('');report('create','');report('copy','')
       }}>Prepare another link</button>}
-      {selected && !selected.mock && <>
-        <label>Dograh headless widget script URL
-          <input type="password" autoComplete="off" value={source} onChange={e=>setSource(e.target.value)} />
-        </label>
-        <button className="button secondary" disabled={busy || !source.trim()} onClick={()=>void perform('widget','Saving widget configuration…',async()=>{
-          await rpc('attach_demo_widget',{target:agent,source:source.trim()})
-          setSource('');report('widget','Widget configuration stored.');reload(v=>v+1)
-        })}>
-          {selected.widgetAttached ? 'Replace configuration' : 'Attach configuration'}
-        </button>
-        <DemoFeedback value={feedback.widget} />
-      </>}
     </section>
     <section className="panel section profile-form">
       <h2>Share links</h2>

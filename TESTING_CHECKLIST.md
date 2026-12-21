@@ -50,3 +50,14 @@ For a full restart of that same QA project, stop its Vite and mock Edge processe
 Inspect status in the private terminal only because it can display connection credentials. Confirm loopback addresses, the expected QA project and migration history. Authenticate with the existing QA password and verify the fictional profile is still present. Avoid `db reset`, `stop --no-backup`, volume removal, project-ID changes and password rotation during restart. If the expected data or password is unavailable, stop and identify the original project and private configuration.
 
 Restart the existing mock Edge command with its existing private configuration and `DOGRAH_MANAGEMENT_MODE=mock`, then restart Vite with `npm run dev -- --strictPort` and the existing private interface settings. Keep the same private Codespaces forwards. For an approved local migration, first verify the QA target and then use `"$CLI" migration up --local`. Avoid linking a hosted project for this procedure.
+
+## Phase 12 acceptance
+
+| Status | Evidence |
+| --- | --- |
+| Passed locally | 55 Vitest tests, including mocked Cloud contract reads, draft versus published verification, stale account and model rejection, duplicate mapping and replay rejection, authenticated webhook and usage reconciliation, tenant isolation and headless failure handling. |
+| Passed locally | Lint, TypeScript, Deno Edge typechecking, Vite builds with and without fictional Supabase settings, seven owner-release unit tests, and the production dependency audit. |
+| Passed on standalone PostgreSQL 17.12 | Fresh application of all 12 migrations and incremental migration 012 over the original 11. Preserved the prior restricted QA grant, checked attach denial, replayed an existing verified call, verified tenant RLS, raced two verified ingestions and raced two mock reservations for the shared project slot. |
+| Passed in local Chromium | At 320 and 1440 px, the credential-free preview reported live disabled and the fictional text simulation started with no external requests. |
+| Blocked in Cloud | Full disposable Supabase/Auth/PostgREST/Chromium suite. The registry returned HTTP 403, and the PostgreSQL fallback image failed to unpack because the Docker daemon ran out of storage. |
+| Pending private provider verification | Credential permissions, actual balance behavior and platform/model cost, short-lived single-use voice authorization, provider-side 120-second enforcement, issued-session revocation, active-call termination and delivery coverage on early hangups. Follow the [private acceptance runbook](PRIVATE_DOGRAH_LIVE_TEST.md) after separate owner authorization. |
