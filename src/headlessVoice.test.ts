@@ -1,10 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { bindHeadlessVoice, loadDograhHeadless, mockHeadlessVoice } from './headlessVoice'
+import { bindHeadlessVoice, mockHeadlessVoice } from './headlessVoice'
 import type { HeadlessWidget } from './headlessVoice'
-
-it('blocks the external script while live activation is disabled', async () => {
-  await expect(loadDograhHeadless('https://app.dograh.com','1',vi.fn())).rejects.toThrow('Live voice is disabled')
-})
 
 it('handles permission denial, disconnect, duplicate starts and singleton reuse', async () => {
   let onError!: (error: Error) => void
@@ -38,4 +34,45 @@ it('reports listening and speaking in QA, then disconnects or cancels safely', a
     vi.advanceTimersByTime(10000)
     expect(report).toHaveBeenLastCalledWith('connecting')
   } finally { vi.useRealTimers() }
+})
+
+it('cleans up a late widget start after switching agents and ignores callbacks from the old widget', async () => {
+  let resolveStart!: () => void
+  let connected!: () => void
+  const widget: HeadlessWidget = {
+    start: vi.fn(() => new Promise<void>(resolve => { resolveStart = resolve })), end: vi.fn(),
+    onCallConnected: cb => { connected = cb }, onCallEnd: vi.fn(), onStatusChange: vi.fn(),
+    onError: vi.fn(), onCallDisconnected: vi.fn(),
+  }
+  const report = vi.fn()
+  const adapter = bindHeadlessVoice(widget, report)
+  const starting = adapter.start()
+  adapter.dispose()
+  expect(widget.end).toHaveBeenCalledTimes(1)
+  connected()
+  resolveStart()
+  await starting
+  expect(widget.end).toHaveBeenCalledTimes(2)
+  expect(report.mock.calls.map(([state]) => state)).toEqual(['ready', 'connecting'])
+})
+
+it('recognizes the widget’s permission error and a status-only connection failure', async () => {
+  for (const denied of [true, false]) {
+    let onError!: (error: Error) => void
+    let failed!: (status: 'failed') => void
+    const widget: HeadlessWidget = {
+      start() {
+        failed('failed')
+        if (denied) onError(new Error('Microphone permission denied. Please allow microphone access to start the call.'))
+      },
+      end: vi.fn(), onCallConnected: vi.fn(), onCallEnd: vi.fn(),
+      onStatusChange: callback => { failed = callback },
+      onError: callback => { onError = callback }, onCallDisconnected: vi.fn(),
+    }
+    const report = vi.fn()
+    await bindHeadlessVoice(widget, report).start()
+    expect(report).toHaveBeenLastCalledWith('error', denied
+      ? 'Microphone permission denied.' : 'Unable to connect to the receptionist.')
+    expect(widget.end).toHaveBeenCalled()
+  }
 })

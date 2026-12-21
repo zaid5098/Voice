@@ -3,15 +3,15 @@ import { FunctionsFetchError } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Agent = {id:string; environment:string; provider_agent_ref:string; provider_published_revision:string|null;
-  status?:string; version?:number; linked?:boolean; model_config:{mode?:string; personality?:string; configuration?:string|null}}
-type Result = {agents:Agent[];personality:string;mode?:'mock'}
+  status?:string; version?:number|string; linked?:boolean; model_config:{mode?:string; personality?:string; configuration?:string|null}}
+type Result = {agents:Agent[];personality:string;mode?:'mock'|'read-only-link'}
 
 async function invoke(db: SupabaseClient, body: Record<string,unknown>) {
   const {data,error} = await db.functions.invoke('agent-management',{body})
   if (error) {
     const payload = await error.context?.json?.().catch(() => null)
     const unavailable = error instanceof FunctionsFetchError || error.context?.status===404 || error.context?.status>=500
-    const message = unavailable ? 'The workflow service is disabled or unreachable. Private QA requires the agent-management Edge Function in mock mode. Live-provider access is gated.' :
+    const message = unavailable ? 'The workflow service is disabled or unreachable.' :
       error.context?.status===401 || error.context?.status===403 ? 'Workflow access could not be authorized.' :
         payload?.error || 'The workflow request failed.'
     throw Object.assign(new Error(message), { unavailable, retryable: payload?.needsReconciliation !== false })
@@ -43,6 +43,7 @@ export function AgentManagement({db,business,reviewed,archived}:{db:SupabaseClie
   const agents = catalog?.agents.filter(a => a.environment===environment) ?? []
   const selected = agents.find(a=>a.id===agent)
   const settingsValid=!configuration.trim() || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(configuration.trim())
+  const cloud = catalog?.mode==='read-only-link'
   const loading=!catalog && !catalogError
   function disabled(action:string) {
     if (action==='create') return !settingsValid
@@ -91,27 +92,30 @@ export function AgentManagement({db,business,reviewed,archived}:{db:SupabaseClie
       <p className="feedback" role="status">{catalogError}</p>
       <button className="button secondary" onClick={()=>{setCatalogError('');setReload(n=>n+1)}}>Check availability</button>
     </div> : loading ? <p className="feedback" role="status">Checking workflow availability…</p> :
-      <p className="feedback">Private QA mock · changes affect the simulated workflow only. No provider requests or audio calls are made.</p>}
+      cloud ? <p className="feedback">Link or verify a reviewed Dograh workflow. Edit and publish it in Dograh. Live voice is disabled.</p> :
+        <p className="feedback">Private QA mock · changes affect the simulated workflow only. No provider requests or audio calls are made.</p>}
     {archived && <p className="muted">Restore this business to enable workflow actions.</p>}
-    {catalog && catalog.mode!=='mock' && <p className="feedback">This workflow service needs the current private QA configuration before actions can run.</p>}
     {!reviewed && <p className="muted">Save a reviewed profile revision to enable workflow actions.</p>}
     {catalog && !selected && <p className="muted">{agents.length ? 'Choose a workflow to enable actions for that workflow.' : 'No workflows are mapped to this environment.'}</p>}
-    {selected?.linked && <p className="muted">This workflow has a share link. Duplicate it before editing or publishing.</p>}
+    {!cloud && selected?.linked && <p className="muted">This workflow has a share link. Duplicate it before editing or publishing.</p>}
     {selected?.status==='missing' && <p className="feedback error">The local mock workflow is missing. Review its mapping before making changes.</p>}
     {selected?.status==='published' && !selected.linked && <p className="muted">Already published. Save a new draft to make further changes.</p>}
     {!settingsValid && <p className="feedback error">Enter a model configuration UUID or leave it blank.</p>}
-    <fieldset disabled={busy || catalog?.mode!=='mock' || !reviewed || archived} className="profile-form" aria-label="Workflow actions">
+    <fieldset disabled={busy || (!cloud && catalog?.mode!=='mock') || !reviewed || archived} className="profile-form" aria-label="Workflow actions">
       <label>Environment<select value={environment} onChange={e=>{setEnvironment(e.target.value); selectAgent('')}}>
         <option value="demo">Demo</option><option value="production">Production configuration</option></select></label>
       <label>Workflow<select aria-label="Workflow" value={agent} onChange={e=>selectAgent(e.target.value)}><option value="">Choose a workflow</option>
         {agents.map(a=><option key={a.id} value={a.id}>Workflow {a.provider_agent_ref} · {a.status ?? 'unknown'}{a.version ? ' v'+a.version : ''}</option>)}</select></label>
-      <label>Business personality<select value={personality} onChange={e=>setPersonality(e.target.value)}>
+      {!cloud && <><label>Business personality<select value={personality} onChange={e=>setPersonality(e.target.value)}>
         {['Warm, cheerful and professional','Bubbly and playful','Calm and patient'].map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Voice architecture<select value={mode} onChange={e=>setMode(e.target.value)}>
         <option value="realtime">Native Live API</option><option value="pipeline">Modular STT–LLM–TTS</option></select></label>
       <label>Model configuration UUID (optional)<input value={configuration} onChange={e=>setConfiguration(e.target.value)} /></label>
-      <div className="choices">{[['create','Create from template'],['duplicate','Duplicate'],['update','Save draft'],['publish','Publish saved draft'],['refresh','Refresh status']].map(([action,label])=>
-        <button className="button secondary" key={action} disabled={disabled(action)} onClick={()=>run(action)}>{label}</button>)}</div>
+      <div className="choices">{[['create','Create from template'],['duplicate','Duplicate'],['update','Save draft'],['publish','Publish saved draft']].map(([action,label])=>
+        <button className="button secondary" key={action} disabled={disabled(action)} onClick={()=>run(action)}>{label}</button>)}
+        <button className="button secondary" disabled={disabled('refresh')} onClick={()=>run('refresh')}>Refresh status</button>
+      </div></>}
+      {cloud && <button className="button secondary" disabled={!selected} onClick={()=>run('refresh')}>Verify mapped revision</button>}
       <label>Unmapped workflow ID<input type="number" min="1" value={workflow} onChange={e=>setWorkflow(e.target.value)} /></label>
       <button className="button secondary" disabled={!linkValid} onClick={()=>run('link')}>Link existing workflow</button>
     </fieldset>

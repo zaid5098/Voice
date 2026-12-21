@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import { dograhCloud, draft, manage, personalities, uuid, workflowId } from './workflow.ts'
 import type { Draft, Workflow } from './workflow.ts'
+import { dograhRead, readApprovals } from '../_shared/dograh-read.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const db = createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
@@ -65,11 +66,13 @@ Deno.serve(qaPort ? {hostname:'127.0.0.1',port:Number(qaPort)} : {},async req =>
   if (!input || typeof input !== 'object' || !uuid.test(input.business)) return reply({error:'Invalid business.'},400)
   const {business,action,environment,key,agent,personality,mode,configuration,workflow} = input
   const transportMode = Deno.env.get('DOGRAH_MANAGEMENT_MODE') || 'disabled'
-  if (transportMode!=='mock') return reply({error:transportMode==='disabled'
-    ? 'Workflow management is disabled. Enable mock mode only in private QA.'
-    : 'Cloud provider access is gated. Use mock mode only in private QA.'},503)
-  const providerName = 'dograh_mock'
-  const account = 'local'
+  const cloud = transportMode === 'read-only-link'
+  const account = cloud ? Deno.env.get('DOGRAH_ACCOUNT_REF') ?? '' : 'local'
+  const apiKey = cloud ? Deno.env.get('DOGRAH_API_KEY') ?? '' : ''
+  if ((!cloud && transportMode!=='mock') || (cloud && (!/^[1-9][0-9]*$/.test(account)
+      || !Number.isSafeInteger(Number(account)) || !apiKey.trim())))
+    return reply({error:'Workflow service is disabled or its backend configuration is incomplete.'},503)
+  const providerName = cloud ? 'dograh' : 'dograh_mock'
   if (action==='list') {
     const [agents,b] = await Promise.all([
       db.from('agents').select('id,environment,provider_agent_ref,provider_workflow_uuid,provider_published_revision,model_config,demo_links(count)')
@@ -77,6 +80,11 @@ Deno.serve(qaPort ? {hostname:'127.0.0.1',port:Number(qaPort)} : {},async req =>
       db.from('businesses').select('voice_personality').eq('id',business).single(),
     ])
     if (agents.error || b.error) return reply({error:'Business workflows unavailable.'},404)
+    if (cloud) return reply({mode:'read-only-link',personality:b.data.voice_personality,
+      agents:agents.data.map(({demo_links, ...mapping})=>({
+        ...mapping,status:'mapped',version:mapping.provider_published_revision,
+        linked:Boolean(demo_links[0]?.count),
+      }))})
     const workflows=agents.data.length ? await db.from('mock_workflows').select('id,workflow_uuid,version_status,version_number')
       .eq('business_id',business).in('id',agents.data.map(agent=>agent.provider_agent_ref)) : null
     if (workflows?.error) return reply({error:'Mock workflow status unavailable.'},503)
@@ -95,6 +103,7 @@ Deno.serve(qaPort ? {hostname:'127.0.0.1',port:Number(qaPort)} : {},async req =>
     || (personality!==undefined && !personalities.includes(personality))
     || (configuration!=null && !uuid.test(configuration))) return reply({error:'Invalid workflow operation or settings.'},400)
 
+  if (cloud && !['link','refresh'].includes(action)) return reply({error:'Manage the workflow in Dograh.'},403)
   const command = {business,action,environment,key,agent,personality,mode,configuration,workflow,provider:providerName,account}
   const {data:ctx,error} = await db.rpc('begin_workflow_operation',{actor_id:user.id,command})
   if (error) return reply({error:error.code==='P0002'?'Reviewed profile or matching agent unavailable.':error.message},409)
@@ -103,6 +112,22 @@ Deno.serve(qaPort ? {hostname:'127.0.0.1',port:Number(qaPort)} : {},async req =>
 
   let mutated = false
   try {
+    if (cloud) {
+      const approvals = readApprovals(Deno.env.get('DOGRAH_APPROVED_WORKFLOWS') ?? '[]')
+      const approval = approvals.get(action==='link' ? workflow : Number(ctx.workflow))
+      if (!approval || approval.business!==business || approval.environment!==environment || approval.profile!==ctx.profile
+        || (action==='refresh' && (ctx.uuid!==approval.workflowUuid || ctx.settings?.definition!==approval.definition
+          || ctx.settings?.modelRevision!==approval.modelRevision || ctx.settings?.configuration!==approval.configuration)))
+        throw new Error('No current workflow approval for this business, profile and environment.')
+      const confirmed = await dograhRead(apiKey,Number(account)).verifyWorkflow(approval)
+      const {data,error} = await db.rpc('finish_dograh_link',{
+        op:key,profile_id_arg:ctx.profile,confirmed,
+        settings:{mode:approval.mode,configuration:approval.configuration,personality:ctx.personality,
+          definition:approval.definition,modelRevision:approval.modelRevision},
+      })
+      if (error) throw new Error('Mapping could not be confirmed. Check the workflow approval and existing mappings.')
+      return reply(data)
+    }
     const editing = ['create','update','duplicate'].includes(action)
     const settings = {
       personality:editing ? personality ?? ctx.personality : ctx.settings?.personality ?? ctx.personality,

@@ -189,9 +189,8 @@ it('creates isolated immutable demo snapshots and resolves only valid public slu
   await expect(db.query(create,[demoAgents[0]])).rejects.toMatchObject({code:'42501'})
   await asUser(admin)
   await expect(db.query(create,[tenants[1].agent])).rejects.toThrow(/published demo agent/)
-  await expect(db.query('SELECT attach_demo_widget($1,$2)',[demoAgents[0],'https://example.test/script.js'])).rejects.toThrow(/generated Dograh/)
-  await db.query('SELECT attach_demo_widget($1,$2)',[demoAgents[0],
-    'https://app.dograh.com/embed/dograh-widget.js?token=emb_TEST&environment=production&apiEndpoint=https://api.dograh.com'])
+  await expect(db.query('SELECT attach_demo_widget($1,$2)',[demoAgents[0],'https://example.test/script.js']))
+    .rejects.toMatchObject({code:'42501'})
   const slugs = []
   for (const agent of [...demoAgents,demoAgents[1]]) {
     slugs.push((await db.query<{slug:string}>(create,[agent])).rows[0].slug)
@@ -203,6 +202,11 @@ it('creates isolated immutable demo snapshots and resolves only valid public slu
     WHERE slug_hash=encode(sha256(convert_to($1,'UTF8')),'hex')`,[slugs[2]])
   const {rows:[{id}]} = await db.query<{id:string}>(
     "SELECT id FROM demo_links WHERE slug_hash=encode(sha256(convert_to($1,'UTF8')),'hex')",[slugs[1]])
+  await asUser(admin)
+  const denied = await db.query<{result:{error:string}}>("SELECT admin_demo_usage('start',$1,$2) AS result",[id,randomUUID()])
+  expect(denied.rows[0].result.error).toBe('Mock demo link unavailable')
+  await db.exec('RESET ROLE')
+
   const resolve = (slug: string) => db.query<{demo:Record<string,unknown>|null}>('SELECT resolve_demo_link($1) AS demo',[slug])
   await db.exec('SET ROLE anon')
   await expect(db.query(create,[demoAgents[0]])).rejects.toMatchObject({code:'42501'})
@@ -410,4 +414,80 @@ it('archives reversibly and permanently deletes only an archived dependency-free
   expect((await db.query('SELECT id FROM businesses WHERE id=$1',[id])).rows).toEqual([])
   expect((await db.query("SELECT action FROM audit_events WHERE metadata->>'deleted_business_id'=$1 ORDER BY action",[id])).rows)
     .toEqual(['archive_business','delete_business','save_profile'].map(action=>({action})))
+})
+
+it('links a reviewed Cloud workflow once and denies stale profiles and duplicate UUIDs', async () => {
+  await db.exec('RESET ROLE')
+  const business = randomUUID()
+  const profile = randomUUID()
+  const stableUuid = randomUUID()
+  const configuration = randomUUID()
+  await db.query("INSERT INTO businesses(id,name) VALUES ($1,'Fictional Detailer')",[business])
+  await db.query("INSERT INTO business_profiles(id,business_id,revision,timezone,status,reviewed_at) VALUES ($1,$2,1,'UTC','reviewed',now())",[profile,business])
+  const command = {business,environment:'demo',provider:'dograh',account:'7',action:'link',workflow:409,key:randomUUID()}
+  const confirmed = {id:409,workflow_uuid:stableUuid,version_status:'published',version_number:2}
+  const settings = {definition:495,configuration,modelRevision:3,mode:'realtime'}
+  const begin = (c: typeof command) => db.query<{value:{state:string}}>(
+    'SELECT begin_workflow_operation($1,$2) AS value',[admin,JSON.stringify(c)])
+  const finish = (c: typeof command, workflow = confirmed) => db.query(
+    'SELECT finish_dograh_link($1,$2,$3,$4)',[c.key,profile,JSON.stringify(workflow),JSON.stringify(settings)])
+  await asUser(admin)
+  await expect(finish(command)).rejects.toMatchObject({code:'42501'})
+  await db.exec('RESET ROLE; SET ROLE service_role')
+  expect((await begin(command)).rows[0].value.state).toBe('reserved')
+  await expect(finish(command,{...confirmed,id:411})).rejects.toThrow(/approval mismatch/)
+  await finish(command)
+  expect((await begin(command)).rows[0].value.state).toBe('done')
+  await expect(begin({...command,key:randomUUID(),environment:'production'})).rejects.toThrow(/already mapped/)
+  const duplicate = {...command,key:randomUUID(),workflow:410}
+  await begin(duplicate)
+  await expect(finish(duplicate,{...confirmed,id:410})).rejects.toMatchObject({code:'23505'})
+  await db.exec('RESET ROLE')
+  await db.query("INSERT INTO business_profiles(business_id,revision,timezone,status,reviewed_at) VALUES ($1,2,'UTC','reviewed',now())",[business])
+  await db.exec('SET ROLE service_role')
+  await expect(finish(duplicate,{...confirmed,id:410})).rejects.toThrow(/no longer current/)
+  await db.exec('RESET ROLE')
+})
+
+it('binds Cloud run reconciliation to the active tenant and release, and updates one charge on replay', async () => {
+  await db.exec('RESET ROLE')
+  const tenant = tenants[1]
+  const workflow = randomUUID()
+  const configuration = randomUUID()
+  await db.query(`UPDATE agents SET provider_workflow_uuid=$1, provider_published_revision='2',
+    model_config=$2::jsonb, status='active' WHERE id=$3`,[workflow,JSON.stringify({definition:17,configuration,modelRevision:3}),tenant.agent])
+  const args = ['test','2',workflow,tenant.id,tenant.profile,'2',17,configuration,3,'38491','2026-12-04T00:00:00Z',
+    '2026-12-03T00:00:00Z',42,'faq',null,null,null,null]
+  const ingest = (...values: unknown[]) => db.query('SELECT ingest_dograh_cloud_run('+args.map((_,i)=>'$'+(i+1)).join(',')+') AS inserted',values)
+  await asUser(tenant.user)
+  await expect(ingest(...args)).rejects.toMatchObject({code:'42501'})
+  await db.exec('RESET ROLE; SET ROLE service_role')
+  const change = (...overrides: [number,unknown][]) => {
+    const updated: unknown[] = [...args]
+    for (const [index,value] of overrides) updated[index] = value
+    return updated
+  }
+  await expect(ingest(...change([3,tenants[0].id]))).rejects.toThrow()
+  await expect(ingest(...change([6,18]))).rejects.toThrow()
+  await expect(ingest(...change([13,'booked']))).rejects.toThrow(/Invalid approved run metadata/)
+  expect((await ingest(...args)).rows).toEqual([{inserted:true}])
+  const analysis = JSON.stringify({summary:'Asked about detailing prices.',intent:'pricing'})
+  await expect(ingest(...change([16,analysis]))).rejects.toThrow('unauthorized call analysis')
+  const withAnalysis = change([14,43],[15,0.02],[16,analysis],[17,randomUUID()])
+  expect((await ingest(...withAnalysis)).rows).toEqual([{inserted:false}])
+  expect((await ingest(...withAnalysis)).rows).toEqual([{inserted:false}])
+  expect((await ingest(...args)).rows).toEqual([{inserted:false}])
+  await expect(ingest(...change([2,randomUUID()]))).rejects.toThrow()
+  await db.exec('RESET ROLE')
+  expect((await db.query(`SELECT quantity::text,reconciled_cost::text FROM usage_events WHERE source='dograh_cloud'`)).rows)
+    .toEqual([{quantity:'43.000000',reconciled_cost:'0.02000000'}])
+  expect((await db.query("SELECT review_status FROM call_analyses WHERE summary='Asked about detailing prices.'")).rows)
+    .toEqual([{review_status:'unreviewed'}])
+  await asUser(tenant.user)
+  expect((await db.query("SELECT summary FROM call_analyses WHERE summary='Asked about detailing prices.'")).rows).toEqual([])
+  expect((await db.query("SELECT outcome FROM sessions WHERE outcome='faq'")).rows).toEqual([{outcome:'faq'}])
+  await expect(db.query('SELECT * FROM usage_events')).rejects.toMatchObject({code:'42501'})
+  await asUser(tenants[0].user)
+  expect((await db.query("SELECT outcome FROM sessions WHERE outcome='faq'")).rows).toEqual([])
+  await db.exec('RESET ROLE')
 })
